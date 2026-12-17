@@ -6,7 +6,7 @@
 //! instead of interpreting arcs and curves themselves.
 //!
 //! Everything is in source coordinates — y up, like the IR. A consumer that
-//! flips the axis does so at its own output boundary (`svg.rs` for SVG);
+//! flips the axis does so at its own output boundary (`render/svg/mod.rs` for SVG);
 //! nothing here knows about the flip.
 
 pub(crate) mod meet;

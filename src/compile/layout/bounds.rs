@@ -1,8 +1,8 @@
 //! Ink bounds, regions, and the frames that clip them.
 
-use super::Compiler;
-use super::content::{Measure, anchor_span};
-use super::coords::{bezier, turned};
+use crate::compile::Compiler;
+use crate::compile::layout::content::{Measure, anchor_span};
+use crate::compile::resolve::coords::{bezier, turned};
 
 use crate::ast::Stmt;
 use crate::font::Font;
@@ -11,7 +11,7 @@ use crate::shape::{Shape, ShapeKind};
 use crate::{geom, tips};
 
 /// The union of every item's bounds, measured in `font`.
-pub(super) fn bounds_of(items: &[Item], font: &Font) -> Option<Bounds> {
+pub(in crate::compile) fn bounds_of(items: &[Item], font: &Font) -> Option<Bounds> {
     let mut bounds: Option<Bounds> = None;
     for item in items {
         if let Some(b) = item_bounds(item, font) {
@@ -47,7 +47,7 @@ pub(crate) fn item_bounds(item: &Item, font: &Font) -> Option<Bounds> {
 
 /// Whether geometry and every drawable extent, including arrow tips inside a
 /// clip, remain finite after placement.
-pub(super) fn item_drawing_is_finite(item: &Item, font: &Font) -> bool {
+pub(in crate::compile) fn item_drawing_is_finite(item: &Item, font: &Font) -> bool {
     if !item.geometry_is_finite()
         || item_bounds(item, font).is_some_and(|bounds| !bounds.is_finite())
     {
@@ -74,7 +74,7 @@ pub(super) fn item_drawing_is_finite(item: &Item, font: &Font) -> bool {
 /// tips are placed by [`tips::seats`] and shaped by [`tips::placed`], the same
 /// two calls the writer makes, so what is drawn and what is measured cannot
 /// drift apart.
-pub(super) fn arrow_bounds(item: &Item, style: &Style) -> Option<Bounds> {
+pub(in crate::compile) fn arrow_bounds(item: &Item, style: &Style) -> Option<Bounds> {
     if matches!(style.arrow, Arrow::No) {
         return None;
     }
@@ -117,7 +117,11 @@ pub(super) fn arrow_bounds(item: &Item, style: &Style) -> Option<Bounds> {
 /// The outline is read through its control points, which is what the writer
 /// turns into a cubic — a curve stays inside the hull of those points, so the
 /// box is a little larger than the ink and never smaller.
-pub(super) fn tip_bounds(tip: &Tip, seat: tips::Seat, style: &Style) -> Option<Bounds> {
+pub(in crate::compile) fn tip_bounds(
+    tip: &Tip,
+    seat: tips::Seat,
+    style: &Style,
+) -> Option<Bounds> {
     let mut b: Option<Bounds> = None;
     for cmd in tips::placed(tip, seat, style) {
         let mut add = |p: P| match &mut b {
@@ -143,7 +147,7 @@ pub(super) fn tip_bounds(tip: &Tip, seat: tips::Seat, style: &Style) -> Option<B
 /// a path into the picture's box when it is *used*, so one that is only walked
 /// leaves the box where it was (`pgfcorepathusage.code.tex:121-127`). That is
 /// what makes a figure whose only ink is a tip as small as the tip.
-pub(super) fn shape_bounds(item: &Item, font: &Font) -> Option<Bounds> {
+pub(in crate::compile) fn shape_bounds(item: &Item, font: &Font) -> Option<Bounds> {
     if matches!(item, Item::Text { size, .. } | Item::Math { size, .. } if *size <= 0.0)
     {
         return None;
@@ -161,7 +165,7 @@ pub(super) fn shape_bounds(item: &Item, font: &Font) -> Option<Bounds> {
 ///
 /// Only a clip's region is read this way: a window that is not drawn is still a
 /// window, and the part of the drawing it shows has to be cut at its edge.
-pub(super) fn geometry_bounds(item: &Item, font: &Font) -> Option<Bounds> {
+pub(in crate::compile) fn geometry_bounds(item: &Item, font: &Font) -> Option<Bounds> {
     match item {
         // A window is as big as the window, not as big as what shows through it:
         // PGF stops counting the picture's size the moment a path is used as a
@@ -314,7 +318,7 @@ pub(super) fn geometry_bounds(item: &Item, font: &Font) -> Option<Bounds> {
 ///
 /// A mark's `draw` strokes this box grown by `inset`, and `name=` hands the same
 /// box out, so the two readers measure the words in one place.
-pub(super) fn words_box(item: &Item, font: &Font) -> Option<Bounds> {
+pub(in crate::compile) fn words_box(item: &Item, font: &Font) -> Option<Bounds> {
     let (pos, anchor, m) = match item {
         Item::Text {
             pos,
@@ -348,7 +352,7 @@ pub(super) fn words_box(item: &Item, font: &Font) -> Option<Bounds> {
 /// A `rect` is axis-aligned, so only a frame with nothing to turn is one; a
 /// frame inside a turned `group` is four corners joined, which is the same
 /// stroke and the same turn the words get.
-pub(super) fn framed(b: Bounds, turn: f32, style: Style) -> Item {
+pub(in crate::compile) fn framed(b: Bounds, turn: f32, style: Style) -> Item {
     if turn == 0.0 {
         return Item::Rect {
             min: b.min,
@@ -386,7 +390,7 @@ pub(super) fn framed(b: Bounds, turn: f32, style: Style) -> Item {
 /// A box is written as four corners rather than as a `rect`, because a `rect` is
 /// axis-aligned and a box inside a turned group is not. A circle stays a circle:
 /// the group's scale is uniform, so one radius still describes it. Oblique ellipses use four cubic quarters.
-pub(super) fn region_of_shape(shape: &Shape) -> Item {
+pub(in crate::compile) fn region_of_shape(shape: &Shape) -> Item {
     let c = shape.center;
     let (ux, uy) = shape.u;
     let (vx, vy) = shape.v;
@@ -447,7 +451,7 @@ pub(super) fn region_of_shape(shape: &Shape) -> Item {
 /// The path is closed whether or not the statement said `close`: a region is a
 /// face. Its segments go into the item as they are, so a clip keeps whatever
 /// shape the path has, at the precision the path has.
-pub(super) fn region_of_path(path: &geom::Path) -> Result<Item, String> {
+pub(in crate::compile) fn region_of_path(path: &geom::Path) -> Result<Item, String> {
     let style = mask_style();
     let mut sub = path_subpath(path)
         .ok_or_else(|| "It is empty and encloses no face".to_string())?;
@@ -476,7 +480,7 @@ pub(super) fn region_of_path(path: &geom::Path) -> Result<Item, String> {
 /// The list is the shapes, not the statements that draw several things: a
 /// `grid` is a stack of lines, a `tree` is a tree, a `wedge` is a ring between
 /// two arcs, and a `group` is whatever is inside it.
-pub(super) fn draws_one_path(stmt: &Stmt) -> bool {
+pub(in crate::compile) fn draws_one_path(stmt: &Stmt) -> bool {
     matches!(
         stmt,
         Stmt::Line { .. }
@@ -500,7 +504,7 @@ pub(super) fn draws_one_path(stmt: &Stmt) -> bool {
 /// reads: `geom::resolve` holds the answer for every kind of item, so nothing
 /// here has to know how a circle or a rounded box is built. An arc comes back as
 /// the cubics PGF would have handed the renderer (`geom::arc_cubics`).
-pub(super) fn subpaths_of(item: &Item) -> Option<Vec<Subpath>> {
+pub(in crate::compile) fn subpaths_of(item: &Item) -> Option<Vec<Subpath>> {
     // A `paths` inside a `paths` is already in the form wanted; going through
     // `resolve` would put its pieces back together and lose the boundaries.
     if let Item::Path { subpaths, .. } = item {
@@ -509,7 +513,7 @@ pub(super) fn subpaths_of(item: &Item) -> Option<Vec<Subpath>> {
     Some(vec![path_subpath(&geom::resolve(item)?)?])
 }
 
-pub(super) fn path_subpath(path: &geom::Path) -> Option<Subpath> {
+pub(in crate::compile) fn path_subpath(path: &geom::Path) -> Option<Subpath> {
     let mut segs = Vec::new();
     let mut start = None;
     for seg in &path.segs {
@@ -548,7 +552,7 @@ pub(super) fn path_subpath(path: &geom::Path) -> Option<Subpath> {
 /// A region is geometry. Its width is zero rather than one because the bounds
 /// of a clip are read off its region, and a half-width of pretend ink would
 /// make the figure a pixel bigger than the thing it shows.
-pub(super) fn mask_style() -> Style {
+pub(in crate::compile) fn mask_style() -> Style {
     Style {
         stroke: None,
         fill: None,
@@ -566,7 +570,7 @@ impl Compiler<'_> {
     /// cached bounds. What a statement draws itself
     /// is not part of its own answer, which is why this runs before the
     /// statement rather than after it.
-    pub(super) fn grow_ink(&mut self, font: &Font) {
+    pub(in crate::compile) fn grow_ink(&mut self, font: &Font) {
         if !self.ink_wanted {
             return;
         }

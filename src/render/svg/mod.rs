@@ -6,6 +6,7 @@
 //! only needs the path geometry of things we generate.
 
 mod embed;
+mod outline;
 mod subset;
 
 /// Embed only the TrueType glyphs used by selectable text.
@@ -79,7 +80,7 @@ pub fn to_svg_with_fonts(fig: &Figure) -> Result<String, String> {
 
 enum TextMode {
     System,
-    Outline(crate::outline::Outlines),
+    Outline(outline::Outlines),
     Embed(embed::Fonts),
 }
 
