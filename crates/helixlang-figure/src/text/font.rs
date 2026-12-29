@@ -140,20 +140,6 @@ impl fmt::Debug for Font {
 }
 
 impl Font {
-    pub(crate) fn same_faces(&self, other: &Self) -> bool {
-        fn same(a: &Option<Arc<Font>>, b: &Option<Arc<Font>>) -> bool {
-            match (a, b) {
-                (Some(x), Some(y)) => Arc::ptr_eq(x, y) || x.same_faces(y),
-                (None, None) => true,
-                _ => false,
-            }
-        }
-        (Arc::ptr_eq(&self.bytes, &other.bytes) || self.bytes == other.bytes)
-            && self.builtin == other.builtin
-            && same(&self.bold, &other.bold)
-            && same(&self.italic, &other.italic)
-    }
-
     /// Reads a TrueType or OpenType face from `bytes`.
     ///
     /// Copies the bytes into a shared buffer and reads vertical metrics and
@@ -253,37 +239,8 @@ impl Font {
         FONT.get_or_init(|| embedded(BUILTIN_SERIF_BOLD_ITALIC))
     }
 
-    pub(crate) fn face(&self) -> Option<TtfFace<'_>> {
-        TtfFace::parse(&self.bytes, 0).ok()
-    }
-
-    /// The face's own file, for a writer that embeds it.
-    pub(crate) fn bytes(&self) -> &[u8] {
-        &self.bytes
-    }
-
-    /// The family the name table gives, for a preview to ask the system for.
-    pub(crate) fn family(&self) -> Option<&str> {
-        self.family.as_deref()
-    }
-
-    /// The OS/2 weight class, 100 to 900 (400 when the table is missing).
-    pub(crate) fn weight(&self) -> u16 {
-        self.weight
-    }
-
-    /// Whether the face is set leaning.
-    pub(crate) fn is_italic(&self) -> bool {
-        self.leaning
-    }
-
-    /// Whether the bytes came with the crate rather than from the caller.
-    pub(crate) fn is_builtin(&self) -> bool {
-        self.builtin
-    }
-
     fn glyph_advance(&self, ch: char) -> Option<f32> {
-        let face = self.face()?;
+        let face = face(self)?;
         glyph_advance(&face, self.upm, ch)
     }
 
@@ -314,7 +271,7 @@ impl Font {
     ///
     /// The sum of advances: no kerning.
     pub fn width(&self, text: &str, size: f32) -> f32 {
-        let face = self.face();
+        let face = face(self);
         let em: f32 = text
             .chars()
             .map(|ch| {
@@ -593,60 +550,9 @@ impl Face {
     /// Descent of that face, from its `hhea`: 265/1000.
     const MONO_DESCENT: f32 = 0.265;
 
-    // Mono uses a fixed grid. Its drawing depends on the output format.
-    pub(crate) fn file(self, font: &Font, cut: Cut) -> Option<&Font> {
-        match self {
-            Face::Ui => Some(cut.face(font)),
-            Face::Mono => None,
-            Face::Serif => Some(match (cut.bold(), cut.italic()) {
-                (false, false) => Font::builtin_serif(),
-                (true, false) => Font::builtin_serif_bold(),
-                (false, true) => Font::builtin_serif_italic(),
-                (true, true) => Font::builtin_serif_bold_italic(),
-            }),
-        }
-    }
-
-    pub(crate) fn svg_bytes(self, font: &Font, cut: Cut) -> &[u8] {
-        if let Some(file) = self.file(font, cut) {
-            return file.bytes();
-        }
-        // SVG uses a bundled outline on the same grid as PDF Courier.
-        match cut {
-            Cut::Plain => include_bytes!("../../assets/fonts/HxsMono-ascii.ttf"),
-            Cut::Bold => include_bytes!("../../assets/fonts/HxsMono-ascii-bold.ttf"),
-            Cut::Italic => include_bytes!("../../assets/fonts/HxsMono-ascii-italic.ttf"),
-            Cut::BoldItalic => {
-                include_bytes!("../../assets/fonts/HxsMono-ascii-bold-italic.ttf")
-            }
-        }
-    }
-
-    pub(crate) fn svg_font(self, font: &Font, cut: Cut) -> Result<TtfFace<'_>, String> {
-        TtfFace::parse(self.svg_bytes(font, cut), 0)
-            .map_err(|_| format!("SVG writer: cannot read {self:?} {cut:?} font"))
-    }
-
-    pub(crate) fn outline_font(
-        self,
-        font: &Font,
-        cut: Cut,
-    ) -> Result<TtfFace<'_>, String> {
-        let mut face = self.svg_font(font, cut)?;
-        // The bundled Noto faces start at 100 and 200. Match CSS normal.
-        if cut == Cut::Plain
-            && self.file(font, cut).is_some_and(Font::is_builtin)
-            && face.is_variable()
-        {
-            face.set_variation(ttf_parser::Tag::from_bytes(b"wght"), 400.)
-                .ok_or("SVG writer: cannot select regular font weight")?;
-        }
-        Ok(face)
-    }
-
     /// How wide `text` is at `size` in this cut, in logical pixels.
     pub fn width(self, font: &Font, cut: Cut, text: &str, size: f32) -> f32 {
-        match self.file(font, cut) {
+        match file(self, font, cut) {
             Some(file) => file.width(text, size),
             None => text.chars().count() as f32 * Self::MONO_ADVANCE * size,
         }
@@ -703,15 +609,106 @@ impl Face {
     }
 }
 
+/// Compare the complete family before sharing embedded PDF fonts.
+pub fn same_faces(font: &Font, other: &Font) -> bool {
+    fn same(a: &Option<Arc<Font>>, b: &Option<Arc<Font>>) -> bool {
+        match (a, b) {
+            (Some(x), Some(y)) => Arc::ptr_eq(x, y) || same_faces(x, y),
+            (None, None) => true,
+            _ => false,
+        }
+    }
+    (Arc::ptr_eq(&font.bytes, &other.bytes) || font.bytes == other.bytes)
+        && font.builtin == other.builtin
+        && same(&font.bold, &other.bold)
+        && same(&font.italic, &other.italic)
+}
+
+pub fn face(font: &Font) -> Option<TtfFace<'_>> {
+    TtfFace::parse(&font.bytes, 0).ok()
+}
+
+/// The face's own file, for a writer that embeds it.
+pub fn bytes(font: &Font) -> &[u8] {
+    &font.bytes
+}
+
+/// The family the name table gives, for a preview to ask the system for.
+pub fn family(font: &Font) -> Option<&str> {
+    font.family.as_deref()
+}
+
+/// The OS/2 weight class, 100 to 900 (400 when the table is missing).
+pub fn weight(font: &Font) -> u16 {
+    font.weight
+}
+
+/// Whether the face is set leaning.
+pub fn is_italic(font: &Font) -> bool {
+    font.leaning
+}
+
+/// Whether the bytes came with the crate rather than from the caller.
+pub fn is_builtin(font: &Font) -> bool {
+    font.builtin
+}
+
+/// Mono uses a fixed grid. Its drawing depends on the output format.
+pub fn file(kind: Face, font: &Font, cut: Cut) -> Option<&Font> {
+    match kind {
+        Face::Ui => Some(cut.face(font)),
+        Face::Mono => None,
+        Face::Serif => Some(match (cut.bold(), cut.italic()) {
+            (false, false) => Font::builtin_serif(),
+            (true, false) => Font::builtin_serif_bold(),
+            (false, true) => Font::builtin_serif_italic(),
+            (true, true) => Font::builtin_serif_bold_italic(),
+        }),
+    }
+}
+
+pub fn svg_bytes(kind: Face, font: &Font, cut: Cut) -> &[u8] {
+    if let Some(file) = file(kind, font, cut) {
+        return bytes(file);
+    }
+    // SVG uses a bundled outline on the same grid as PDF Courier.
+    match cut {
+        Cut::Plain => include_bytes!("../../assets/fonts/HxsMono-ascii.ttf"),
+        Cut::Bold => include_bytes!("../../assets/fonts/HxsMono-ascii-bold.ttf"),
+        Cut::Italic => include_bytes!("../../assets/fonts/HxsMono-ascii-italic.ttf"),
+        Cut::BoldItalic => {
+            include_bytes!("../../assets/fonts/HxsMono-ascii-bold-italic.ttf")
+        }
+    }
+}
+
+pub fn svg_font(kind: Face, font: &Font, cut: Cut) -> Result<TtfFace<'_>, String> {
+    TtfFace::parse(svg_bytes(kind, font, cut), 0)
+        .map_err(|_| format!("SVG writer: cannot read {kind:?} {cut:?} font"))
+}
+
+pub fn outline_font(kind: Face, font: &Font, cut: Cut) -> Result<TtfFace<'_>, String> {
+    let mut face = svg_font(kind, font, cut)?;
+    // The bundled Noto faces start at 100 and 200. Match CSS normal.
+    if cut == Cut::Plain
+        && file(kind, font, cut).is_some_and(is_builtin)
+        && face.is_variable()
+    {
+        face.set_variation(ttf_parser::Tag::from_bytes(b"wght"), 400.)
+            .ok_or("SVG writer: cannot select regular font weight")?;
+    }
+    Ok(face)
+}
+
 #[test]
 fn regular_outline_uses_the_css_normal_weight() {
     for face in [Face::Ui, Face::Serif] {
         let font = Font::builtin();
-        let mut expected = TtfFace::parse(face.svg_bytes(font, Cut::Plain), 0).unwrap();
+        let mut expected = TtfFace::parse(svg_bytes(face, font, Cut::Plain), 0).unwrap();
         expected
             .set_variation(ttf_parser::Tag::from_bytes(b"wght"), 400.)
             .unwrap();
-        let actual = face.outline_font(font, Cut::Plain).unwrap();
+        let actual = outline_font(face, font, Cut::Plain).unwrap();
         assert_eq!(
             actual.variation_coordinates(),
             expected.variation_coordinates()

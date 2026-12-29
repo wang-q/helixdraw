@@ -310,20 +310,14 @@ fn stationary_roots(coeff: &[f64]) -> Vec<f64> {
 /// transform. Absorb its rounding at a tangency, bounded to one tenth of
 /// the spatial tolerance for merging repeated hits. A long segment alone
 /// must not increase this tolerance.
-pub(crate) fn rim_roundoff(center: P, r: f32) -> f64 {
+pub fn rim_roundoff(center: P, r: f32) -> f64 {
     let scale = center.x.abs().max(center.y.abs()).max(r);
     (2. * f64::from(f32::EPSILON) * f64::from(scale)).min(1e-4)
 }
 
 /// Intersect in the line's orthonormal frame. Forming a quadratic
 /// discriminant instead loses the whole chord on long segments.
-pub(crate) fn circle_line(
-    center: P,
-    radius: f32,
-    a: P,
-    b: P,
-    mut emit: impl FnMut(P),
-) -> f32 {
+pub fn circle_line(center: P, radius: f32, a: P, b: P, mut emit: impl FnMut(P)) -> f32 {
     let c = point(center);
     let d = sub(point(a), c);
     let e = sub(point(b), point(a));
@@ -369,7 +363,7 @@ pub(crate) fn circle_line(
 /// order. Form the degree-five derivative of squared distance directly as
 /// a product of Bernstein polynomials; evaluate distance on the original
 /// curve, avoiding cancellation in the degree-six power basis.
-pub(crate) fn circle_cubic(
+pub fn circle_cubic(
     center: P,
     radius: f32,
     controls: [P; 4],
@@ -409,7 +403,7 @@ pub(crate) fn circle_cubic(
 
 /// Emits segment parameters in input order and the shared point. Adjacent
 /// pieces may report the same vertex, merged by the path-level caller.
-pub(crate) fn crossings(
+pub fn crossings(
     a: Seg,
     b: Seg,
     mut emit: impl FnMut(f64, f64, P),
@@ -480,7 +474,7 @@ fn line_line(a1: P, a2: P, b1: P, b2: P) -> Option<(f64, f64, P)> {
     Some((tc.into(), uc.into(), p))
 }
 
-pub(crate) fn segments(path: &super::Path) -> Vec<Seg> {
+pub fn segments(path: &super::Path) -> Vec<Seg> {
     let mut segs = path.segs.clone();
     if path.closed
         && let (Some(first), Some(last)) = (segs.first(), segs.last())

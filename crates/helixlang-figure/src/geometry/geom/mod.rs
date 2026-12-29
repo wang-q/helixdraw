@@ -9,8 +9,7 @@
 //! flips the axis does so at its own output boundary (`render/svg/mod.rs` for SVG);
 //! nothing here knows about the flip.
 
-pub(crate) mod coordinates;
-pub(crate) mod meet;
+pub mod meet;
 
 use crate::ir::{Item, P, Seg as IrSeg};
 
@@ -88,49 +87,46 @@ fn extrema([a, b, c, d]: [f64; 4]) -> impl Iterator<Item = f64> {
     [q / aa, u / q].into_iter().filter(|&t| t > 0. && t < 1.)
 }
 
-impl Seg {
-    /// Visit both endpoints and every possible interior coordinate extremum.
-    /// Shared by the ink frame and PDF paint bounds.
-    pub(crate) fn visit_extrema(self, mut add: impl FnMut(P)) {
-        match self {
-            Self::Line { a, b } => {
-                add(a);
-                add(b);
-            }
-            Self::Cubic { p0, c1, c2, p3 } => {
-                add(p0);
-                add(p3);
-                let xs = [p0, c1, c2, p3].map(|p| f64::from(p.x));
-                let ys = [p0, c1, c2, p3].map(|p| f64::from(p.y));
-                for t in extrema(xs).chain(extrema(ys)) {
-                    let u = 1. - t;
-                    let at = |[a, b, c, d]: [f64; 4]| {
-                        (u * u * (u * a + 3. * t * b) + t * t * (3. * u * c + t * d))
-                            as f32
-                    };
-                    add(P::new(at(xs), at(ys)));
-                }
-            }
-            Self::Arc {
-                center,
-                r,
-                from,
-                sweep,
-            } => {
-                let (from, sweep) = (f64::from(from), f64::from(sweep));
-                let at = |angle: f64| {
-                    let (sin, cos) = angle.to_radians().sin_cos();
-                    P::new(center.x + r * cos as f32, center.y + r * sin as f32)
+/// Visit both endpoints and every possible interior coordinate extremum.
+/// Shared by the ink frame and PDF paint bounds.
+pub fn visit_extrema(segment: Seg, mut add: impl FnMut(P)) {
+    match segment {
+        Seg::Line { a, b } => {
+            add(a);
+            add(b);
+        }
+        Seg::Cubic { p0, c1, c2, p3 } => {
+            add(p0);
+            add(p3);
+            let xs = [p0, c1, c2, p3].map(|p| f64::from(p.x));
+            let ys = [p0, c1, c2, p3].map(|p| f64::from(p.y));
+            for t in extrema(xs).chain(extrema(ys)) {
+                let u = 1. - t;
+                let at = |[a, b, c, d]: [f64; 4]| {
+                    (u * u * (u * a + 3. * t * b) + t * t * (3. * u * c + t * d)) as f32
                 };
-                add(at(from));
-                add(at(from + sweep));
-                let start = from.min(from + sweep);
-                for (angle, dx, dy) in
-                    [(0., r, 0.), (90., 0., r), (180., -r, 0.), (270., 0., -r)]
-                {
-                    if (angle - start).rem_euclid(360.) <= sweep.abs() {
-                        add(center.shifted(dx, dy));
-                    }
+                add(P::new(at(xs), at(ys)));
+            }
+        }
+        Seg::Arc {
+            center,
+            r,
+            from,
+            sweep,
+        } => {
+            let (from, sweep) = (f64::from(from), f64::from(sweep));
+            let at = |angle: f64| {
+                let (sin, cos) = angle.to_radians().sin_cos();
+                P::new(center.x + r * cos as f32, center.y + r * sin as f32)
+            };
+            add(at(from));
+            add(at(from + sweep));
+            let start = from.min(from + sweep);
+            for (angle, dx, dy) in
+                [(0., r, 0.), (90., 0., r), (180., -r, 0.), (270., 0., -r)]
+            {
+                if (angle - start).rem_euclid(360.) <= sweep.abs() {
+                    add(center.shifted(dx, dy));
                 }
             }
         }
@@ -193,15 +189,15 @@ fn closing_edge(path: &Path) -> Option<Seg> {
 
 /// Cumulative arc lengths allow repeated samples in any order. Accumulate
 /// in f64 so a long decorated path does not drift by whole pixels.
-pub(crate) struct PathSampler<'a> {
+pub struct PathSampler<'a> {
     path: &'a Path,
     lengths: Vec<f64>,
     closing: Option<Seg>,
-    pub(crate) total: f32,
+    pub total: f32,
 }
 
 impl<'a> PathSampler<'a> {
-    pub(crate) fn new(path: &'a Path) -> Self {
+    pub fn new(path: &'a Path) -> Self {
         let closing = closing_edge(path);
         let mut lengths = Vec::with_capacity(path.segs.len() + 2);
         let mut total = 0.;
@@ -218,14 +214,14 @@ impl<'a> PathSampler<'a> {
         }
     }
 
-    pub(crate) fn at_fraction(&self, t: f32) -> Option<Hit> {
+    pub fn at_fraction(&self, t: f32) -> Option<Hit> {
         if !t.is_finite() {
             return None;
         }
         self.at_distance(t.clamp(0.0, 1.0) * self.total)
     }
 
-    pub(crate) fn at_distance(&self, distance: f32) -> Option<Hit> {
+    pub fn at_distance(&self, distance: f32) -> Option<Hit> {
         if !distance.is_finite() || !self.total.is_finite() || self.total <= 0.0 {
             return None;
         }
@@ -509,7 +505,7 @@ pub fn length(path: &Path) -> f32 {
 /// How far an arrow can cut before the current shortening pass reaches an
 /// unsupported part of the path. A polyline or quick cut can cross segments;
 /// a curve-following cut stays within its endpoint curve.
-pub(crate) fn arrow_cut_limits(
+pub fn arrow_cut_limits(
     path: &Path,
     quick_start: bool,
     quick_end: bool,
@@ -556,20 +552,20 @@ pub fn normal(hit: &Hit) -> (f32, f32) {
 
 /// One cycle is a positive and a negative half-wave. A length fixes its
 /// pitch, while a count fits the specified number of cycles to the interval.
-pub(crate) enum Pitch {
+pub enum Pitch {
     Count(usize),
     Length(f32),
 }
 
 #[derive(PartialEq, Eq)]
-pub(crate) enum PatternKind {
+pub enum PatternKind {
     Zigzag,
     Wave,
     Square,
     Coil,
 }
 
-pub(crate) struct Pattern {
+pub struct Pattern {
     pub kind: PatternKind,
     pub amplitudes: Vec<f32>,
     pub pitch: Pitch,
@@ -580,7 +576,7 @@ pub(crate) struct Pattern {
 
 impl Pattern {
     /// Walk the original path once, including its implicit closing edge.
-    pub(crate) fn sample(
+    pub fn sample(
         &self,
         path: &Path,
         style: crate::ir::Style,
@@ -1500,7 +1496,7 @@ fn wave_ramp(distance: f32, ease: f32) -> f32 {
 
 /// Keep the full wave for measuring paths and marks. For the visible stroke,
 /// return to the chord at the back of each head without shifting the crests.
-pub(crate) fn ease_wave_ends(pts: &mut Vec<P>, period: f32, start: f32, end: f32) {
+pub fn ease_wave_ends(pts: &mut Vec<P>, period: f32, start: f32, end: f32) {
     if start == 0.0 && end == 0.0 {
         return;
     }

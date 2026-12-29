@@ -256,7 +256,7 @@ fn a_stretchy_delimiter_picks_a_bigger_face() {
 
 #[test]
 fn documented_formula_commands_are_rejected_before_layout() {
-    let list = include_str!("../docs/spec/text.md")
+    let list = include_str!("../../docs/spec/text.md")
         .split_once("### 公式禁用命令")
         .unwrap()
         .1

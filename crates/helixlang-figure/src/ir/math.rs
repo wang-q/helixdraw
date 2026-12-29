@@ -35,15 +35,17 @@ pub struct MathBox {
     pub descent: f32,
 }
 
-impl MathBox {
-    pub(crate) fn center(self, pos: P, anchor: Anchor) -> P {
-        let shift = match anchor {
-            Anchor::West => self.width * 0.5,
-            Anchor::Center => 0.0,
-            Anchor::East => -self.width * 0.5,
-        };
-        P::new(pos.x + shift, pos.y + (self.ascent - self.descent) * 0.5)
-    }
+/// Center of a formula given its baseline position and horizontal anchor.
+pub fn math_center(metrics: MathBox, pos: P, anchor: Anchor) -> P {
+    let shift = match anchor {
+        Anchor::West => metrics.width * 0.5,
+        Anchor::Center => 0.0,
+        Anchor::East => -metrics.width * 0.5,
+    };
+    P::new(
+        pos.x + shift,
+        pos.y + (metrics.ascent - metrics.descent) * 0.5,
+    )
 }
 
 /// One segment of an outline, in the formula's own frame.

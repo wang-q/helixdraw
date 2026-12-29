@@ -86,7 +86,7 @@ impl Outline {
     }
 
     pub(super) fn segment(&mut self, seg: Seg) {
-        seg.visit_extrema(|p| include(&mut self.center, p));
+        crate::geom::visit_extrema(seg, |p| include(&mut self.center, p));
         if self.half == 0. || (!self.square && self.limit.is_none()) {
             return;
         }

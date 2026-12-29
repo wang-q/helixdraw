@@ -20,7 +20,7 @@ struct Frame {
 
 /// A dimension can depend on the path widths or the unscaled tip length.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub(crate) enum Size {
+pub enum Size {
     Stroke { dim: f32, lwf: f32, outer: f32 },
     Length { dim: f32, lf: f32, lwf: f32 },
 }
@@ -39,7 +39,7 @@ impl Size {
 
 /// The options of a single head, before applying the path's stroke widths.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub(crate) struct TipSpec {
+pub struct TipSpec {
     pub kind: TipKind,
     pub length: Option<Size>,
     pub width: Option<Size>,
@@ -62,7 +62,7 @@ pub(crate) struct TipSpec {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub(crate) enum Stop {
+pub enum Stop {
     Tip,
     Base,
 }
@@ -122,44 +122,44 @@ impl Stack {
     }
 }
 
-impl ArrowSpec {
-    pub(crate) fn push(
-        &mut self,
-        at: Arrow,
-        spec: TipSpec,
-        stop: Option<Stop>,
-    ) -> Result<(), String> {
-        if matches!(at, Arrow::Start | Arrow::Both) {
-            self.start.push(spec, stop)?;
-        }
-        if matches!(at, Arrow::End | Arrow::Both) {
-            self.end.push(spec, stop)?;
-        }
-        Ok(())
+/// Add one parsed tip to the requested ends of a path.
+pub fn push(
+    spec: &mut ArrowSpec,
+    at: Arrow,
+    tip: TipSpec,
+    stop: Option<Stop>,
+) -> Result<(), String> {
+    if matches!(at, Arrow::Start | Arrow::Both) {
+        spec.start.push(tip, stop)?;
     }
+    if matches!(at, Arrow::End | Arrow::Both) {
+        spec.end.push(tip, stop)?;
+    }
+    Ok(())
+}
 
-    pub(crate) fn resolve(&self, style: &Style) -> Result<(Arrow, Heads), String> {
-        let frame = Frame {
-            width: style.width,
-            total: style.outer_width(),
-        };
-        let arrow = match (self.start.tips.is_empty(), self.end.tips.is_empty()) {
-            (true, true) => Arrow::No,
-            (false, true) => Arrow::Start,
-            (true, false) => Arrow::End,
-            (false, false) => Arrow::Both,
-        };
-        let mut heads = Heads {
-            nstart: self.start.tips.len(),
-            nend: self.end.tips.len(),
-            stop_start: self.start.stop.unwrap_or(0),
-            stop_end: self.end.stop.unwrap_or(0),
-            ..Heads::NONE
-        };
-        heads.quick_start = self.start.resolve(frame, &mut heads.start)?;
-        heads.quick_end = self.end.resolve(frame, &mut heads.end)?;
-        Ok((arrow, heads))
-    }
+/// Resolve a parsed specification against the actual stroke width.
+pub fn resolve(spec: &ArrowSpec, style: &Style) -> Result<(Arrow, Heads), String> {
+    let frame = Frame {
+        width: style.width,
+        total: style.outer_width(),
+    };
+    let arrow = match (spec.start.tips.is_empty(), spec.end.tips.is_empty()) {
+        (true, true) => Arrow::No,
+        (false, true) => Arrow::Start,
+        (true, false) => Arrow::End,
+        (false, false) => Arrow::Both,
+    };
+    let mut heads = Heads {
+        nstart: spec.start.tips.len(),
+        nend: spec.end.tips.len(),
+        stop_start: spec.start.stop.unwrap_or(0),
+        stop_end: spec.end.stop.unwrap_or(0),
+        ..Heads::NONE
+    };
+    heads.quick_start = spec.start.resolve(frame, &mut heads.start)?;
+    heads.quick_end = spec.end.resolve(frame, &mut heads.end)?;
+    Ok((arrow, heads))
 }
 
 /// How much of the path each end gives up to its tips.

@@ -13,7 +13,7 @@ pub struct Markers {
 
 /// Sampling request and its source location for the figure's pixel budget.
 #[derive(Clone, Copy, Debug)]
-pub(crate) struct MarkerRaster {
+pub struct MarkerRaster {
     pub scale: u32,
     pub line: u32,
     pub col: u32,
@@ -27,7 +27,7 @@ pub(crate) enum MarkerKind {
 
 /// Only varying channels allocate storage per painted point.
 #[derive(Clone, Debug)]
-pub(crate) struct Disks {
+pub struct Disks {
     pub radius: f32,
     pub radii: Option<Vec<f32>>,
     pub colors: Option<Vec<Rgba>>,

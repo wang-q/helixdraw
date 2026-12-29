@@ -75,7 +75,7 @@ pub struct Spec {
 
 /// The marks placed on one path and how much of the path they cut away.
 #[derive(Clone, Debug)]
-pub(crate) struct Placed {
+pub struct Placed {
     /// Items drawn on top of the path, in written order.
     pub items: Vec<Item>,
     /// Distance to remove from the path's start.
@@ -84,7 +84,7 @@ pub(crate) struct Placed {
     pub trim_end: f32,
 }
 
-pub(crate) fn shape(name: &str, position: Position) -> Result<Spec, String> {
+pub fn shape(name: &str, position: Position) -> Result<Spec, String> {
     let kind = parse_kind(name)?;
     Ok(Spec {
         position,
@@ -104,7 +104,7 @@ pub(crate) fn shape(name: &str, position: Position) -> Result<Spec, String> {
     })
 }
 
-pub(crate) fn parse_kind(name: &str) -> Result<ShapeKind, String> {
+pub fn parse_kind(name: &str) -> Result<ShapeKind, String> {
     let name = name.trim();
     let lower = name.to_ascii_lowercase();
     Ok(match lower.as_str() {
@@ -272,7 +272,7 @@ fn is_solid(kind: ShapeKind) -> bool {
 }
 
 /// Returns the outline, half length and anchor offset for path trimming.
-pub(crate) fn at_point(
+pub fn at_point(
     spec: &Spec,
     style: &Style,
     hit: geom::Hit,
@@ -415,7 +415,7 @@ impl Prepared {
 ///
 /// Positions are measured on the path as written, before any trim this call
 /// reports; the caller applies the trim to the host item.
-pub(crate) fn place(
+pub fn place(
     path: &Path,
     style: &Style,
     specs: &[Spec],
