@@ -2,14 +2,14 @@
 
 use crate::{ast, ir::P};
 
-pub(crate) fn polar(angle: f32, radius: f32) -> P {
+pub fn polar(angle: f32, radius: f32) -> P {
     let (sin, cos) = angle.to_radians().sin_cos();
     P::new(radius * cos, radius * sin)
 }
 
 /// Interpolate or travel a fixed distance along a ray. Only a fixed
 /// distance needs a nonzero direction. Rotation preserves its length.
-pub(crate) fn along(p: P, to: P, step: ast::Step, turn: Option<f32>) -> Option<P> {
+pub fn along(p: P, to: P, step: ast::Step, turn: Option<f32>) -> Option<P> {
     let (x, y) = (f64::from(p.x), f64::from(p.y));
     let (u, v) = (f64::from(to.x), f64::from(to.y));
     let (dx, dy) = (u - x, v - y);
@@ -54,7 +54,7 @@ pub(crate) fn along(p: P, to: P, step: ast::Step, turn: Option<f32>) -> Option<P
 /// The line, not the segment: TikZ's `($(b)!(a)!(c)$)` drops it on the line
 /// through the two points, so a foot beyond an end is an answer, not an error.
 /// `None` only when the two points that name the line are the same point.
-pub(crate) fn foot(p: P, through: P, onto: P) -> Option<P> {
+pub fn foot(p: P, through: P, onto: P) -> Option<P> {
     let (x, y) = (f64::from(p.x), f64::from(p.y));
     let (dx, dy) = (f64::from(onto.x) - x, f64::from(onto.y) - y);
     let d2 = dx * dx + dy * dy;
