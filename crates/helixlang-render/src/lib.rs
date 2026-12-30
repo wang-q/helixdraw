@@ -1,7 +1,30 @@
-//! Output formats sharing the same figure IR.
+//! Write resolved drawings as SVG, HTML or PDF. The `png` feature also
+//! enables raster layers, PNG output and terminal previews.
+//!
+//! Use the same frame and font for each output. The drawing borrows the items.
+//!
+//! ```
+//! use helixlang_render::{ir::{Bounds, Drawing, Item, P, Style, font::Font}, pdf, svg};
+//!
+//! let items = [Item::Circle {
+//!     center: P::new(8., 8.), r: 4., style: Style::default(),
+//! }];
+//! let page = Drawing {
+//!     items: &items,
+//!     bounds: Bounds { min: P::new(0., 0.), max: P::new(16., 16.) },
+//!     font: Font::builtin(),
+//! };
+//! assert!(svg::to_svg(page).contains("<circle"));
+//! assert!(pdf::to_pdf(page)?.starts_with(b"%PDF"));
+//! # Ok::<(), String>(())
+//! ```
 
-use crate::ir::{Anchor, Rgba};
-use helixlang_figure::scatter::ClipBounds;
+use bounds::anchor_span as span;
+use font::{Cut, Face, Font};
+use helixlang_geometry::scatter::ClipBounds;
+use helixlang_geometry::{bounds, geom, palette, tips, units};
+pub use helixlang_ir as ir;
+use ir::{Rgba, font};
 
 pub mod pdf;
 #[cfg(feature = "png")]
@@ -12,15 +35,6 @@ pub mod svg;
 
 #[cfg(feature = "png")]
 pub mod terminal;
-
-/// The run's left and right edge, given the point `x` its anchor edge sits on.
-fn span(x: f32, w: f32, anchor: Anchor) -> (f32, f32) {
-    match anchor {
-        Anchor::West => (x, x + w),
-        Anchor::Center => (x - w * 0.5, x + w * 0.5),
-        Anchor::East => (x - w, x),
-    }
-}
 
 /// The five stops of a ball: one colour mixed towards white where the light
 /// lands and towards black at the rim.

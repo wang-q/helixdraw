@@ -1,44 +1,13 @@
-//! Extents and construction of figures from resolved items and font metrics.
+//! Extents from resolved items and font metrics.
 
 mod pen;
 
 use crate::font::{self, Face, Font};
-use crate::ir::{Anchor, Arrow, Bounds, Figure, Item, MathBox, P, Seg, Style, Tip};
+use crate::ir::{Anchor, Arrow, Bounds, Item, MathBox, P, Seg, Style, Tip};
 use crate::{geom, tips};
 use pen::Outline;
-use std::collections::BTreeMap;
-use std::sync::Arc;
 
-/// A figure from items a caller built itself, bounded the way the parser bounds
-/// a file's.
-///
-/// The bounds are not decoration: the SVG writer makes its `viewBox` from them,
-/// and a reader that fits the figure into a slot needs them too. Going through
-/// the same pass means a drawn figure and a parsed one are the same kind of
-/// object, which is the point of having the IR in the first place.
-///
-/// This only measures the supplied items; it does not run the source compiler's
-/// validation or transformations. The caller must supply valid, resolved IR.
-pub fn figure_of(items: Vec<Item>) -> Figure {
-    figure_of_with(items, Font::builtin())
-}
-
-/// [`figure_of`] using `font` for UI text metrics and retaining it for writers.
-/// Serif and mono retain their built-in metrics, as in `compile_with_font`.
-pub fn figure_of_with(items: Vec<Item>, font: &Font) -> Figure {
-    let bounds = bounds_of(&items, font).unwrap_or(Bounds::point(P::new(0.0, 0.0)));
-    Figure {
-        items,
-        names: BTreeMap::new(),
-        bounds,
-        splits: Vec::new(),
-        // Items a caller built itself have no page behind them, so there is
-        // nothing to read back.
-        bindings: BTreeMap::new(),
-        font: Arc::new(font.clone()),
-    }
-}
-
+/// Horizontal extent of a run of width `w` anchored at `x`.
 pub fn anchor_span(x: f32, w: f32, anchor: Anchor) -> (f32, f32) {
     match anchor {
         Anchor::West => (x, x + w),
@@ -432,7 +401,7 @@ pub fn geometry_bounds(item: &Item, font: &Font) -> Option<Bounds> {
                         ink = union(ink, turned_about(glyph, *rotate, pivot));
                     }
                 }
-                offset += if *face == crate::Face::Mono {
+                offset += if *face == Face::Mono {
                     face.advance(font, ch)
                 } else if let Some(w) = id.and_then(|id| metrics.glyph_hor_advance(id)) {
                     f32::from(w) / em
