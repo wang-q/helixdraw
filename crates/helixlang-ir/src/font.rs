@@ -40,7 +40,7 @@ const ASCII_ADVANCE: f32 = 0.55;
 /// character it does not have falls back to one em, which is that face's own
 /// width for it, so the built-in face still answers correctly for Chinese text
 /// in a `.hxs` rendered by `hxs` alone.
-const BUILTIN: &[u8] = include_bytes!("../../assets/fonts/NotoSansSC-ascii.ttf");
+const BUILTIN: &[u8] = include_bytes!("../assets/fonts/NotoSansSC-ascii.ttf");
 
 /// The same characters, cut at weight 700 — what a `bold` run is measured in
 /// when the caller gave no bold face.
@@ -54,8 +54,7 @@ const BUILTIN: &[u8] = include_bytes!("../../assets/fonts/NotoSansSC-ascii.ttf")
 ///
 /// Noto Sans SC has no leaning cut of its own; the one a `cut="italic"` run falls
 /// back to is [`BUILTIN_ITALIC`].
-const BUILTIN_BOLD: &[u8] =
-    include_bytes!("../../assets/fonts/NotoSansSC-ascii-bold.ttf");
+const BUILTIN_BOLD: &[u8] = include_bytes!("../assets/fonts/NotoSansSC-ascii-bold.ttf");
 
 /// The leaning cut: a second typeface, not a slant of the first.
 ///
@@ -70,12 +69,11 @@ const BUILTIN_BOLD: &[u8] =
 /// laid out at on any machine that has Arial, which is every Windows and macOS
 /// one. Chinese characters in a leaning run stay in the upright CJK face: this
 /// file has no glyph for them, and an ideograph is one em wherever it is set.
-const BUILTIN_ITALIC: &[u8] =
-    include_bytes!("../../assets/fonts/Arimo-ascii-italic.ttf");
+const BUILTIN_ITALIC: &[u8] = include_bytes!("../assets/fonts/Arimo-ascii-italic.ttf");
 
 /// That face at weight 700, the last resort for `cut="bold-italic"`.
 const BUILTIN_BOLD_ITALIC: &[u8] =
-    include_bytes!("../../assets/fonts/Arimo-ascii-bold-italic.ttf");
+    include_bytes!("../assets/fonts/Arimo-ascii-bold-italic.ttf");
 
 /// The serif face, cut the same way: `face="serif"` is measured in this one.
 ///
@@ -85,21 +83,21 @@ const BUILTIN_BOLD_ITALIC: &[u8] =
 /// file because the advances are its own: serif letters are narrower than sans
 /// ones at the same size, and a run measured in the wrong one lands its
 /// neighbours in the wrong place.
-const BUILTIN_SERIF: &[u8] = include_bytes!("../../assets/fonts/NotoSerifSC-ascii.ttf");
+const BUILTIN_SERIF: &[u8] = include_bytes!("../assets/fonts/NotoSerifSC-ascii.ttf");
 
 /// That face at weight 700, for `face="serif"` with `cut="bold"`.
 const BUILTIN_SERIF_BOLD: &[u8] =
-    include_bytes!("../../assets/fonts/NotoSerifSC-ascii-bold.ttf");
+    include_bytes!("../assets/fonts/NotoSerifSC-ascii-bold.ttf");
 
 /// The leaning serif: Tinos Italic, which is Times New Roman Italic advance for
 /// advance. Same reason as [`BUILTIN_ITALIC`]: a book face that is asked to
 /// lean changes to the face designed for it, and stays the width it measured.
 const BUILTIN_SERIF_ITALIC: &[u8] =
-    include_bytes!("../../assets/fonts/Tinos-ascii-italic.ttf");
+    include_bytes!("../assets/fonts/Tinos-ascii-italic.ttf");
 
 /// That face at weight 700, for `face="serif"` with `cut="bold-italic"`.
 const BUILTIN_SERIF_BOLD_ITALIC: &[u8] =
-    include_bytes!("../../assets/fonts/Tinos-ascii-bold-italic.ttf");
+    include_bytes!("../assets/fonts/Tinos-ascii-bold-italic.ttf");
 
 /// A face to measure text in: its bytes plus the vertical metrics.
 ///
@@ -191,7 +189,7 @@ impl Font {
     }
 
     /// [`Font::builtin`] as a shared handle, for a figure's default.
-    pub(crate) fn builtin_arc() -> Arc<Font> {
+    pub fn builtin_arc() -> Arc<Font> {
         static FONT: OnceLock<Arc<Font>> = OnceLock::new();
         FONT.get_or_init(|| Arc::new(Font::builtin().clone()))
             .clone()
@@ -667,35 +665,35 @@ pub fn file(kind: Face, font: &Font, cut: Cut) -> Option<&Font> {
     }
 }
 
-pub fn svg_bytes(kind: Face, font: &Font, cut: Cut) -> &[u8] {
+pub fn outline_bytes(kind: Face, font: &Font, cut: Cut) -> &[u8] {
     if let Some(file) = file(kind, font, cut) {
         return bytes(file);
     }
-    // SVG uses a bundled outline on the same grid as PDF Courier.
+    // The monospaced outlines use the same fixed grid as the text metrics.
     match cut {
-        Cut::Plain => include_bytes!("../../assets/fonts/HxsMono-ascii.ttf"),
-        Cut::Bold => include_bytes!("../../assets/fonts/HxsMono-ascii-bold.ttf"),
-        Cut::Italic => include_bytes!("../../assets/fonts/HxsMono-ascii-italic.ttf"),
+        Cut::Plain => include_bytes!("../assets/fonts/HxsMono-ascii.ttf"),
+        Cut::Bold => include_bytes!("../assets/fonts/HxsMono-ascii-bold.ttf"),
+        Cut::Italic => include_bytes!("../assets/fonts/HxsMono-ascii-italic.ttf"),
         Cut::BoldItalic => {
-            include_bytes!("../../assets/fonts/HxsMono-ascii-bold-italic.ttf")
+            include_bytes!("../assets/fonts/HxsMono-ascii-bold-italic.ttf")
         }
     }
 }
 
-pub fn svg_font(kind: Face, font: &Font, cut: Cut) -> Result<TtfFace<'_>, String> {
-    TtfFace::parse(svg_bytes(kind, font, cut), 0)
-        .map_err(|_| format!("SVG writer: cannot read {kind:?} {cut:?} font"))
+pub fn metrics_font(kind: Face, font: &Font, cut: Cut) -> Result<TtfFace<'_>, String> {
+    TtfFace::parse(outline_bytes(kind, font, cut), 0)
+        .map_err(|_| format!("cannot read {kind:?} {cut:?} font"))
 }
 
 pub fn outline_font(kind: Face, font: &Font, cut: Cut) -> Result<TtfFace<'_>, String> {
-    let mut face = svg_font(kind, font, cut)?;
+    let mut face = metrics_font(kind, font, cut)?;
     // The bundled Noto faces start at 100 and 200. Match CSS normal.
     if cut == Cut::Plain
         && file(kind, font, cut).is_some_and(is_builtin)
         && face.is_variable()
     {
         face.set_variation(ttf_parser::Tag::from_bytes(b"wght"), 400.)
-            .ok_or("SVG writer: cannot select regular font weight")?;
+            .ok_or("cannot select regular font weight")?;
     }
     Ok(face)
 }
@@ -704,7 +702,8 @@ pub fn outline_font(kind: Face, font: &Font, cut: Cut) -> Result<TtfFace<'_>, St
 fn regular_outline_uses_the_css_normal_weight() {
     for face in [Face::Ui, Face::Serif] {
         let font = Font::builtin();
-        let mut expected = TtfFace::parse(svg_bytes(face, font, Cut::Plain), 0).unwrap();
+        let mut expected =
+            TtfFace::parse(outline_bytes(face, font, Cut::Plain), 0).unwrap();
         expected
             .set_variation(ttf_parser::Tag::from_bytes(b"wght"), 400.)
             .unwrap();

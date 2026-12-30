@@ -1,6 +1,6 @@
 [package]
-name = "helixlang-figure"
-description = "Figure IR, geometry, fonts and measurement for HelixLang"
+name = "helixlang-ir"
+description = "Drawing instructions, styles and font resources for HelixLang"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -9,7 +9,6 @@ authors.workspace = true
 repository.workspace = true
 
 [dependencies]
-helixexpr.workspace = true
 ttf-parser.workspace = true
 
 [package.metadata.release]
