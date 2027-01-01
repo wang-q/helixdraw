@@ -2,6 +2,8 @@
 
 ## Unreleased - ReleaseDate
 
+- Ignore nonprinting internal nodes when deciding whether a leading minus is
+  unary.
 - Preserve the last color and alpha of linear and radial gradients when
   sampling their endpoints.
 - Trim cubic curves with coincident endpoints when their arc length is

@@ -422,3 +422,27 @@ fn the_pixel_entry_point_rejects_invalid_sizes_and_projected_overflow() {
     assert!(em.width < 1.);
     assert!(typeset(&offset, f32::MAX, ink, MathStyle::Inline).is_err());
 }
+
+#[test]
+fn internal_nodes_and_explicit_gaps_preserve_the_unary_minus() {
+    let minus = Node::Atom {
+        mode: Mode::Math,
+        family: helixdraw_typeset::node::AtomFamily::Bin,
+        glyph: Glyph::new('−'),
+    };
+    let plain = prepare(&[minus.clone(), ord('1')], BLACK, MathStyle::Display).unwrap();
+    let gap = Node::Kern {
+        dimension: Measurement::Mu(3.),
+    };
+    let sign = prepare(
+        &[gap, Node::Internal {}, minus, ord('1')],
+        BLACK,
+        MathStyle::Display,
+    )
+    .unwrap();
+    for ch in ['−', '1'] {
+        let x = glyph(&plain, ch).0;
+        assert!((glyph(&sign, ch).0 - x - 3. / 18.).abs() < 1e-8);
+    }
+    assert!((sign.width - plain.width - 3. / 18.).abs() < 1e-8);
+}

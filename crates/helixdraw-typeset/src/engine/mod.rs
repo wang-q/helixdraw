@@ -650,7 +650,7 @@ fn node_math_class(node: &Node) -> Option<MathClass> {
             Node::MClass { mclass, .. } | Node::Pmb { mclass, .. } => {
                 return Some(mclass_str_to_math_class(mclass));
             }
-            Node::Space | Node::Kern { .. } | Node::Lap { .. } => {}
+            Node::Space | Node::Kern { .. } | Node::Lap { .. } | Node::Internal {} => {}
             Node::LeftRight { .. } => return Some(MathClass::Inner),
             // \xrightarrow arrows are relations for TeX spacing.
             Node::XArrow { .. } => {
@@ -835,5 +835,20 @@ mod tests {
             );
             assert_eq!(measurement_to_em(&Pt(5.), &opts), 0.5);
         }
+    }
+
+    #[test]
+    fn a_nonprinting_internal_node_cannot_turn_a_unary_sign_into_a_binary_one() {
+        let sign = Node::Atom {
+            mode: Mode::Math,
+            family: AtomFamily::Bin,
+            glyph: Glyph::new('−'),
+        };
+        let opts = LayoutOptions::default();
+        let plain = layout_expression(&[sign.clone(), ord('1')], &opts, true);
+        let relaxed =
+            layout_expression(&[Node::Internal {}, sign, ord('1')], &opts, true);
+        assert_eq!(plain.width, relaxed.width);
+        assert_eq!(node_math_class(&Node::Internal {}), None);
     }
 }
