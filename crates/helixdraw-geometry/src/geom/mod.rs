@@ -1035,7 +1035,7 @@ impl PathSampler<'_> {
 /// one cut that leaves a piece of the original curve instead of a lookalike:
 /// the tangent and the curvature at the new end are the original's there.
 pub fn sub_cubic(p0: P, c1: P, c2: P, p3: P, d: f32, far: bool) -> (P, P, P, P) {
-    if d <= 0.0 || p0 == p3 {
+    if d <= 0.0 {
         return (p0, c1, c2, p3);
     }
     let seg = Seg::Cubic { p0, c1, c2, p3 };
@@ -2233,5 +2233,16 @@ mod tests {
             .unwrap_err()
             .contains("length")
         );
+    }
+
+    #[test]
+    fn trimming_distinguishes_a_retraced_curve_from_a_single_point() {
+        let p = P::new(1., 0.);
+        let q = P::new(9., 0.);
+        assert_eq!(sub_cubic(p, p, p, p, 1., false), (p, p, p, p));
+        assert_eq!(sub_cubic(p, q, q, p, 0., true), (p, q, q, p));
+        // The curve reaches x = 7 at t = 1/2 before doubling back.
+        let half = sub_cubic(p, q, q, p, 6., true);
+        assert_eq!(half, (p, P::new(5., 0.), P::new(7., 0.), P::new(7., 0.)));
     }
 }

@@ -2,6 +2,8 @@
 
 ## Unreleased - ReleaseDate
 
+- Trim cubic curves with coincident endpoints when their arc length is
+  positive.
 - Keep text and bounding-box rotation centers finite when adding the two edges
   would overflow.
 - Reject oversized arrow stacks in checked bounds and fallible writers before
