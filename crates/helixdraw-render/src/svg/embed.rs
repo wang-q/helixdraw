@@ -83,3 +83,47 @@ impl Fonts {
         Ok(())
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn subset_maps_coalesce_repeated_cuts_and_keep_first_use_order() {
+        let mut fonts = Fonts {
+            subsets: Some(vec![]),
+            ..Fonts::default()
+        };
+        let f = Font::builtin();
+        for (cut, text, name) in [
+            (Cut::Bold, "BA", "HxsFont0"),
+            (Cut::Italic, "I", "HxsFont1"),
+            (Cut::Bold, "AC", "HxsFont0"),
+        ] {
+            assert_eq!(fonts.register(f, Face::Serif, cut, text).unwrap(), name);
+        }
+        let maps = fonts.subsets.as_ref().unwrap();
+        assert_eq!(maps.len(), 2);
+        assert_eq!(maps[0].keys().collect::<String>(), "ABC");
+        let mut css = String::new();
+        fonts.write(f, &mut css).unwrap();
+        assert_eq!(css.matches("@font-face").count(), 2);
+        assert!(css.contains("font-family:HxsFont0;font-weight:700;font-style:normal"));
+        assert!(css.contains("font-family:HxsFont1;font-weight:400;font-style:italic"));
+    }
+
+    #[test]
+    fn attached_faces_with_identical_files_share_the_actual_weight() {
+        let mut fonts = Fonts::default();
+        let f = Font::from_bytes(fonts::bytes(Font::builtin_serif_bold())).unwrap();
+        let f = f.clone().with_bold(f);
+        assert_eq!(
+            fonts.register(&f, Face::Ui, Cut::Plain, "A").unwrap(),
+            fonts.register(&f, Face::Ui, Cut::Bold, "B").unwrap()
+        );
+        let mut css = String::new();
+        fonts.write(&f, &mut css).unwrap();
+        assert_eq!(css.matches("data:font/ttf;base64,").count(), 1);
+        assert!(css.contains("font-weight:700"));
+    }
+}

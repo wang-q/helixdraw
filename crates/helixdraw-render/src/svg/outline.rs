@@ -91,3 +91,19 @@ impl Outlines {
         Ok(())
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn all_control_points_are_reflected_into_svg_coordinates() {
+        let mut p = Path::default();
+        p.move_to(1., 2.);
+        p.line_to(3., -4.);
+        p.quad_to(5., 6., 7., 8.);
+        p.curve_to(1., 2., 3., 4., 5., 6.);
+        p.close();
+        assert_eq!(p.0, "M1 -2L3 4Q5 -6 7 -8C1 -2 3 -4 5 -6Z");
+    }
+}
