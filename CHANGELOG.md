@@ -2,6 +2,8 @@
 
 ## Unreleased - ReleaseDate
 
+## 0.1.0 - 2027-01-01
+
 - Show how to install the default and PNG-enabled crates.io releases,
   with Git and local checkout instructions for development.
 - Verify all five published crates against the release tag and create a
