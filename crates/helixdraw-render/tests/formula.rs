@@ -82,7 +82,7 @@ fn a_single_fill_preserves_an_oppositely_wound_hole() {
 }
 
 #[test]
-fn rotating_translucent_math_restores_the_pdf_alpha_state() {
+fn rotating_translucent_math_moves_only_the_formula_and_restores_pdf_alpha() {
     let ink = Rgba::with_alpha(0., 0., 1., 0.5);
     let items = [
         formula(
@@ -105,6 +105,21 @@ fn rotating_translucent_math_restores_the_pdf_alpha_state() {
             },
         },
     ];
+    let xml = svg::to_svg(page(&items));
+    let (_, group) = xml
+        .split_once(r#"<g transform="rotate(-90 50 -50) translate(0 -100)">"#)
+        .unwrap();
+    let (formula, next) = group.split_once("</g>").unwrap();
+    assert!(formula.contains(r#"<rect x="10" y="10" width="20" height="20""#));
+    assert!(next.contains(r#"<rect x="60" y="-40""#));
+    #[cfg(feature = "png")]
+    {
+        let pix = pixels(&items);
+        for (x, y) in [(20, 80), (75, 75)] {
+            assert!(pix.pixel(x, y).unwrap().blue().abs_diff(128) <= 1);
+        }
+        assert_eq!(pix.pixel(20, 20).unwrap().alpha(), 0);
+    }
     let bytes = pdf::to_pdf(page(&items)).unwrap();
     let pdf = String::from_utf8_lossy(&bytes);
     let (before, after) = pdf.split_once("\nQ\n").unwrap();

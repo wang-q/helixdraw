@@ -2150,4 +2150,51 @@ mod tests {
                 .contains("U+0000")
         );
     }
+
+    #[test]
+    fn formula_groups_turn_around_the_anchored_ink_box_and_keep_local_coordinates() {
+        use crate::ir::{MathDraw, MathLayout, MathStyle};
+        let parts = MathLayout {
+            width: 2.,
+            height: 0.75,
+            depth: 0.25,
+            baseline: 0.5,
+            axis: 0.25,
+            items: vec![MathDraw::Rect {
+                x: 0.25,
+                y: 0.5,
+                width: 1.,
+                height: 0.25,
+                color: RED,
+            }],
+        };
+        let formula = |anchor, rotate, size| Item::Math {
+            pos: P::new(16., 4.),
+            anchor,
+            size,
+            rotate,
+            color: RED,
+            style: MathStyle::Display,
+            latex: String::new(),
+            metrics: parts.metrics(size),
+            parts: parts.clone(),
+        };
+        let body = formula_fragment(&parts, 8.).body;
+        assert!(body.contains(r#"<rect x="2" y="4" width="8" height="2""#));
+        for (anchor, angle, transform) in [
+            (Anchor::West, 0., "translate(16 -10)"),
+            (Anchor::Center, 45., "rotate(-45 16 -6) translate(8 -10)"),
+            (Anchor::East, -30., "rotate(30 8 -6) translate(0 -10)"),
+        ] {
+            let xml = to_svg(page(&[formula(anchor, angle, 8.)]));
+            assert!(
+                xml.contains(&format!(r#"<g transform="{transform}">{body}</g>"#)),
+                "{xml}"
+            );
+        }
+        assert_eq!(
+            to_svg(page(&[formula(Anchor::West, 90., 0.)])),
+            to_svg(page(&[]))
+        );
+    }
 }
