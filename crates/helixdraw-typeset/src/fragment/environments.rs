@@ -334,4 +334,75 @@ mod tests {
                 .contains("column spacing")
         );
     }
+
+    #[test]
+    fn an_entry_wraps_under_its_body_and_pushes_the_next_label_down() {
+        use super::super::Options;
+        let numbered = Part::List {
+            numbered: true,
+            items: vec![vec![Part::Text("aa bb")], vec![Part::Text("cc")]],
+        };
+        let block = typeset(
+            &[numbered],
+            Options {
+                width: Some(40.),
+                ..options()
+            },
+        )
+        .unwrap();
+        assert_eq!(
+            labels(&block),
+            [
+                ("1.", P::new(8., 0.)),
+                ("aa", P::new(25., 0.)),
+                ("bb", P::new(25., -12.)),
+                ("2.", P::new(8., -24.)),
+                ("cc", P::new(25., -24.))
+            ]
+        );
+        assert_eq!(block.last_base, -24.);
+    }
+
+    #[test]
+    fn bullets_in_a_numbered_list_do_not_advance_the_numbering_depth() {
+        let wrap = |numbered, item| Part::List {
+            numbered,
+            items: vec![vec![item]],
+        };
+        let input = wrap(true, wrap(false, wrap(true, Part::Text("x"))));
+        let block = typeset(&[input], options()).unwrap();
+        assert_eq!(
+            labels(&block),
+            [
+                ("1.", P::new(8., 0.)),
+                ("(a)", P::new(52., 0.)),
+                ("x", P::new(75., 0.))
+            ]
+        );
+        let (Item::Circle { center, r, style }, None) = &block.row.items[1] else {
+            panic!("missing bullet")
+        };
+        assert_eq!(center.x + r, 45.);
+        assert_eq!(style.fill, Some(Paint::Solid(options().color)));
+        assert_eq!(block.width, 81.);
+    }
+
+    #[test]
+    fn longer_roman_labels_expand_the_indent_for_every_sibling() {
+        let list = |items| Part::List {
+            numbered: true,
+            items,
+        };
+        let entries = (0..8).map(|_| vec![Part::Text("x")]).collect();
+        let body = list(vec![vec![list(vec![vec![list(entries)]])]]);
+        let block = typeset(&[body], options()).unwrap();
+        let text = labels(&block);
+        assert_eq!(text[2], ("i.", P::new(68., 0.)));
+        assert_eq!(text[16], ("viii.", P::new(50., -84.)));
+        assert!(
+            text.iter()
+                .filter(|(s, _)| *s == "x")
+                .all(|(_, p)| p.x == 85.)
+        );
+    }
 }
