@@ -337,4 +337,116 @@ mod tests {
             slope.rotate_left(1);
         }
     }
+
+    fn object(points: &[Point], closed: bool) -> Object {
+        Object {
+            points: points.to_vec(),
+            closed,
+            split: closed,
+        }
+    }
+
+    #[test]
+    fn camera_rotates_about_z_then_y_then_x_before_projecting() {
+        let camera = Camera {
+            view: [90., 90., 90.],
+            perspective: true,
+            distance: Some(8.),
+            near: Some(1.),
+            ..Camera::default()
+        };
+        // The three turns take (x,y,z) to (z,-y,x). The first point then doubles.
+        let parts = camera
+            .project(vec![object(&[[4., 1., 3.], [0., 2., 5.]], false)])
+            .unwrap();
+        assert_eq!(parts.len(), 1);
+        assert_eq!(parts[0].points, [P::new(6., -2.), P::new(5., -2.)]);
+    }
+
+    #[test]
+    fn the_near_plane_cuts_edges_in_camera_space_before_division() {
+        let camera = Camera {
+            perspective: true,
+            distance: Some(6.),
+            near: Some(2.),
+            cull: true,
+            ..Camera::default()
+        };
+        let face = [[-3., 0., 2.], [3., 0., 2.], [0., 4., 6.]];
+        let mut reversed = face;
+        reversed.reverse();
+        let parts = camera
+            .project(vec![
+                object(&reversed, true),
+                object(&face, true),
+                object(&[[2., 1., 5.]], false),
+                object(&[[2., 1., -6.]], false),
+            ])
+            .unwrap();
+        assert_eq!(parts.iter().map(|f| f.source).collect::<Vec<_>>(), [3, 1]);
+        assert_eq!(parts[0].points, [P::new(1., 0.5)]);
+        assert_eq!(
+            parts[1].points,
+            [
+                P::new(-4.5, 6.),
+                P::new(-4.5, 0.),
+                P::new(4.5, 0.),
+                P::new(4.5, 6.),
+            ]
+        );
+    }
+
+    #[test]
+    fn meeting_only_at_a_corner_or_on_an_extended_plane_creates_no_seam() {
+        let flat = [[-2., -1., 0.], [2., -1., 0.], [2., 1., 0.], [-2., 1., 0.]];
+        for y in [1., 2.] {
+            let slope = [
+                [-1., y, -1.],
+                [1., y, 1.],
+                [1., y + 2., 1.],
+                [-1., y + 2., -1.],
+            ];
+            assert!(split_pair(&slope, &flat, None).is_none());
+        }
+        assert!(split_pair(&flat, &flat, None).is_none());
+        let edge_on = [[0., -1., -1.], [0., 1., 0.], [0., -1., 1.]];
+        assert!(split_pair(&flat, &edge_on, None).is_none());
+    }
+
+    #[test]
+    fn projection_rejects_invalid_camera_parameters_and_coordinate_overflow() {
+        let point = || object(&[[1., 2., 3.]], false);
+        for (perspective, distance, near, reason) in [
+            (false, 4., 1., "require perspective"),
+            (true, 4., 4., "Near plane"),
+            (true, 4., 0., "positive finite"),
+            (true, f64::NAN, 1., "positive finite"),
+        ] {
+            let camera = Camera {
+                perspective,
+                distance: Some(distance),
+                near: Some(near),
+                ..Camera::default()
+            };
+            let error = camera.project(vec![point()]).err().unwrap();
+            assert!(error.contains(reason), "{error}");
+        }
+        assert!(Camera::default().project(vec![]).is_err());
+        assert!(
+            Camera {
+                view: [0., f64::NAN, 0.],
+                ..Camera::default()
+            }
+            .project(vec![point()])
+            .is_err()
+        );
+        for bad in [
+            object(&[], false),
+            object(&[[1.; 3]; 2], true),
+            object(&[[0., f64::NAN, 1.]], false),
+            object(&[[1e100, 0., 0.]], false),
+        ] {
+            assert!(Camera::default().project(vec![bad]).is_err());
+        }
+    }
 }
