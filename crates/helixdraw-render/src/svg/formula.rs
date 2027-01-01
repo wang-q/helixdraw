@@ -728,4 +728,51 @@ mod tests {
             );
         }
     }
+
+    #[test]
+    fn text_fallback_keeps_the_family_and_cut_of_every_embedded_math_face() {
+        use FontId::*;
+        for id in [
+            MainRegular,
+            MainItalic,
+            MainBold,
+            MainBoldItalic,
+            MathItalic,
+            MathBoldItalic,
+            AmsRegular,
+            CaligraphicRegular,
+            FrakturRegular,
+            FrakturBold,
+            SansSerifRegular,
+            SansSerifBold,
+            SansSerifItalic,
+            ScriptRegular,
+            TypewriterRegular,
+            Size1Regular,
+            Size2Regular,
+            Size3Regular,
+            Size4Regular,
+        ] {
+            let (family, cut) = id.as_str().split_once('-').unwrap();
+            let (name, weight, style) = katex_face(id);
+            assert_eq!(name, format!("KaTeX_{family}"));
+            assert_eq!(
+                weight,
+                if cut.contains("Bold") {
+                    "bold"
+                } else {
+                    "normal"
+                }
+            );
+            assert_eq!(
+                style,
+                if cut.contains("Italic") {
+                    "italic"
+                } else {
+                    "normal"
+                }
+            );
+        }
+        assert_eq!(katex_face(CjkRegular), ("sans-serif", "normal", "normal"));
+    }
 }
