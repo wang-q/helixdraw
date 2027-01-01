@@ -220,3 +220,51 @@ fn math_letters_and_digits_resolve_to_ink_in_the_expected_face() {
     }
     assert_eq!(math::glyph_slot(MainBold, '𝟙' as u32), '𝟙');
 }
+
+#[test]
+fn builtin_advances_distinguish_measured_ascii_and_full_width_fallbacks() {
+    for (ch, width) in [('A', 5.74), (' ', 2.2), ('法', 10.), ('龘', 10.)] {
+        assert_eq!(font::measured(ch), ch.is_ascii(), "{ch:?}");
+        assert!(
+            (font::text_width(&ch.to_string(), 10.) - width).abs() < 1e-3,
+            "{ch:?}"
+        );
+    }
+    assert_eq!(font::text_width("龘", 12.), 12.);
+}
+
+#[test]
+fn a_run_scales_with_its_size_and_adds_up() {
+    let small = font::text_width("Homo sapiens", 10.);
+    assert!((font::text_width("Homo sapiens", 20.) - small * 2.).abs() < 1e-3);
+    let halves = font::text_width("Homo", 10.) + font::text_width(" sapiens", 10.);
+    assert!((small - halves).abs() < 1e-3, "{small} vs {halves}");
+}
+
+#[test]
+fn bold_italic_prefers_the_attached_italic_then_the_attached_bold() -> Result<(), String>
+{
+    use font::{Cut, Face, Font};
+
+    // Distinct advances reveal which file supplies each cut, regardless of its name.
+    let reload = |face: &Font| Font::from_bytes(font::bytes(face));
+    let plain = reload(Font::builtin())?;
+    let bold = reload(Font::builtin_italic())?;
+    let italic = reload(Font::builtin_serif_italic())?;
+    let width = |family: &Font, cut| Face::Ui.width(family, cut, "abc", 10.);
+    let bold_only = plain.clone().with_bold(bold.clone());
+    assert_ne!(width(&plain, Cut::Bold), width(&bold_only, Cut::Bold));
+    assert_ne!(bold.width("abc", 10.), italic.width("abc", 10.));
+    for cut in [Cut::Bold, Cut::BoldItalic] {
+        assert_eq!(width(&bold_only, cut), bold.width("abc", 10.));
+    }
+    let both = bold_only.with_italic(italic.clone());
+    for cut in [Cut::Italic, Cut::BoldItalic] {
+        assert_eq!(width(&both, cut), italic.width("abc", 10.));
+        assert_eq!(
+            font::outline_bytes(Face::Ui, &both, cut),
+            font::bytes(&italic)
+        );
+    }
+    Ok(())
+}

@@ -2,6 +2,8 @@
 
 ## Unreleased - ReleaseDate
 
+- Move drawing regressions from HelixLang into standalone tests, starting
+  with built-in advances and fallback selection for user-supplied text faces.
 - Reject stale or incomplete Rust sources and tests before running the
   unpacked package suites.
 - Avoid duplicate or missing intersections where a line touches a cubic curve
