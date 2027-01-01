@@ -339,4 +339,34 @@ mod tests {
         ));
         assert!(sup.is_some() && sub.is_some());
     }
+
+    #[test]
+    fn a_font_on_a_negation_changes_the_body_but_preserves_the_overlay() {
+        use helixdraw_ir::MathDraw;
+        let opts = LayoutOptions::default();
+        for (label, body) in [(r"\slashed", 'D'), (r"\centernot", '=')] {
+            let node = Node::Enclose {
+                label: label.into(),
+                body: Box::new(ord(body)),
+            };
+            let glyphs = |layout: LayoutBox| {
+                let list = crate::to_display_list(&layout);
+                let [
+                    MathDraw::Glyph {
+                        font, char_code, ..
+                    },
+                    MathDraw::Glyph { font: inner, .. },
+                ] = list.items[..]
+                else {
+                    panic!()
+                };
+                ((font, char_code), inner)
+            };
+            let plain = glyphs(layout_node(&node, &opts));
+            let bold = glyphs(layout_with_font(&node, FontId::MainBold, &opts));
+            assert_eq!(bold.0, plain.0);
+            assert_ne!(bold.1, plain.1);
+            assert_eq!(bold.1, FontId::MainBold);
+        }
+    }
 }

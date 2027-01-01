@@ -433,3 +433,37 @@ fn triple_and_quadruple_dots_project_to_separate_closed_disks_above_the_letter()
         assert!((dots[0].0 + dots[n - 1].1 - set.metrics.width).abs() < 1e-5);
     }
 }
+
+#[test]
+fn adding_a_slash_to_a_bold_run_keeps_the_glyphs_and_the_advance() {
+    use helixdraw_typeset::node::FontId;
+    let bold = |body| {
+        draw(Node::Font {
+            font: Some(FontId::MainBold),
+            body: Box::new(body),
+        })
+    };
+    for (label, text) in [(r"\slashed", "AB"), (r"\centernot", "==")] {
+        let plain = bold(letters(text));
+        let marked = bold(Node::Enclose {
+            label: label.into(),
+            body: Box::new(letters(text)),
+        });
+        assert_eq!(plain.width, marked.width);
+        assert_eq!(marked.items.len(), 3);
+        for (a, b) in positions(&plain)
+            .into_iter()
+            .zip(positions(&marked).into_iter().skip(1))
+        {
+            assert_eq!(a.0, b.0);
+            assert!((a.1 - b.1).abs() < 1e-9);
+        }
+        assert!(marked.items[1..].iter().all(|part| matches!(
+            part,
+            MathDraw::Glyph {
+                font: FontId::MainBold,
+                ..
+            }
+        )));
+    }
+}
