@@ -195,3 +195,68 @@ fn a_formula_and_an_italic_run_share_the_layout_frame_but_not_the_ink() {
     assert_eq!((combined.min.y, combined.max.y), (ink.min.y, ink.max.y));
     assert_eq!(words_box(&disk(0.), font), None);
 }
+
+#[test]
+fn miter_limits_apply_to_the_closing_edge_and_every_other_join() {
+    let font = Font::builtin();
+    let apex = P::new(0., 4.);
+    let triangle = |limit, repeat| {
+        let mut pts = vec![apex, P::new(-3., 0.), P::new(3., 0.)];
+        if repeat {
+            pts.push(apex);
+        }
+        let item = Item::Line {
+            pts,
+            closed: true,
+            style: Style {
+                stroke: Some(Rgba::rgb(0., 0., 0.)),
+                width: 4.,
+                miterlimit: limit,
+                ..Style::default()
+            },
+        };
+        checked_item_bounds(&item, font).unwrap().unwrap()
+    };
+    // Miter ratios are 5/3 at the apex and sqrt(5) at both base corners.
+    for (limit, x, y) in [
+        (1.5, 5., 6.),
+        (2., 5., 4. + 10. / 3.),
+        (3., 7., 4. + 10. / 3.),
+    ] {
+        let b = triangle(limit, false);
+        assert_eq!(b, triangle(limit, true));
+        assert_eq!(b.min, P::new(-x, -2.));
+        assert_eq!(b.max.x, x);
+        assert!((b.max.y - y).abs() < 1e-5);
+    }
+}
+
+#[test]
+fn square_caps_follow_both_arc_directions_and_the_dashes_inside_the_arc() {
+    use helixdraw_ir::{Cap, Dash};
+    use std::f32::consts::SQRT_2;
+    let arc = |from, to, dash| {
+        let item = Item::Arc {
+            center: P::new(0., 0.),
+            r: 10.,
+            from,
+            to,
+            style: Style {
+                stroke: Some(Rgba::rgb(0., 0., 0.)),
+                width: 2.,
+                cap: Cap::Rect,
+                dash,
+                ..Style::default()
+            },
+        };
+        item_bounds(&item, Font::builtin()).unwrap()
+    };
+    let b = arc(45., 135., None);
+    assert_eq!(b, arc(135., 45., None));
+    assert!((b.min.x + 6. * SQRT_2).abs() < 1e-5);
+    assert!((b.max.x - 6. * SQRT_2).abs() < 1e-5);
+    assert!((b.min.y - 4. * SQRT_2).abs() < 1e-5);
+    assert_eq!(b.max.y, 11.);
+    let dashed = arc(45., 135., Dash::of(&[1., 2.]));
+    assert!((dashed.max.y - 10. - SQRT_2).abs() < 1e-5);
+}
