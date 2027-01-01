@@ -571,9 +571,16 @@ impl Pattern {
         if !total.is_finite() || total <= 0.0 {
             return Err("the path must have a positive finite length");
         }
+        if self.amplitudes.is_empty() {
+            return Err("a decoration needs at least one amplitude");
+        }
         let (cycles, stop) = match self.pitch {
+            Pitch::Count(0) => return Err("a decoration needs at least one cycle"),
             Pitch::Count(n) => (n, self.stop),
             Pitch::Length(len) => {
+                if !len.is_finite() || len <= 0. {
+                    return Err("the pitch must be positive and finite");
+                }
                 // Allow for rounding when decimal endpoints fit an exact cycle count.
                 let ratio = (self.stop - self.start) * total / len;
                 let n = (ratio + 2.0 * f32::EPSILON * ratio).floor();
@@ -1745,6 +1752,65 @@ mod tests {
                 .count(),
             2
         );
+    }
+
+    #[test]
+    fn wave_easing_reserves_straight_segments_at_both_ends() {
+        let a = P::new(0., 0.);
+        let b = P::new(40., 0.);
+        let mut pts = wave(a, b, 2., 8.).unwrap();
+        assert!(pts.iter().any(|p| (p.y - 2.).abs() < 1e-6));
+        ease_wave_ends(&mut pts, 8., 3., 5.);
+        assert_eq!(&pts[..2], &[a, P::new(3., 0.)]);
+        assert_eq!(&pts[pts.len() - 2..], &[P::new(35., 0.), b]);
+        assert!(pts.windows(2).all(|w| w[0].x < w[1].x));
+        ease_wave_ends(&mut pts, 8., 22., 18.);
+        assert_eq!(pts, [a, b]);
+        assert_eq!(wave(a, b, 2., 44.).unwrap(), [a, b]);
+        assert!(matches!(wave(a, b, 1., 0.0001), Err(NoWave::TooFine)));
+        assert!(matches!(
+            wave(a, b, 1., 0.),
+            Err(NoWave::NotAPositivePeriod)
+        ));
+        assert!(matches!(wave(a, b, f32::NAN, 1.), Err(NoWave::NonFinite)));
+        let samples = snake(a, b, 8., 8., 2.);
+        assert_eq!((samples[1], samples[5]), (P::new(8., 0.), P::new(10., 2.)));
+        assert_eq!(samples.last(), Some(&b));
+    }
+
+    #[test]
+    fn pgf_quarter_waves_and_parabolas_share_a_level_tangent_at_the_bend() {
+        let a = P::new(0., 0.);
+        let b = P::new(20., 0.);
+        let peak = P::new(10., 8.);
+        let IrSeg::Curve { c2, .. } = sine(a, peak) else {
+            panic!()
+        };
+        let IrSeg::Curve { c1, .. } = cosine(peak, b) else {
+            panic!()
+        };
+        assert_eq!((c2.y, c1.y), (peak.y, peak.y));
+        let (_, parts) = parabola(a, b, peak);
+        let [IrSeg::Curve { c2, to, .. }, IrSeg::Curve { c1, .. }] = parts.as_slice()
+        else {
+            panic!()
+        };
+        assert_eq!((*to, c2.y, c1.y), (peak, peak.y, peak.y));
+        assert_eq!(parabola(a, b, a).1.len(), 1);
+        assert_eq!(parabola(a, a, a).1, [IrSeg::Line(a)]);
+    }
+
+    #[test]
+    fn the_brace_cusp_follows_the_chord_and_mirrors_without_moving_along_it() {
+        let a = P::new(2., 3.);
+        let b = P::new(2., 23.);
+        for (mirror, x) in [(false, -2.), (true, 6.)] {
+            let (_, parts) = brace(a, b, 4., 0.25, mirror);
+            assert_eq!(parts.len(), 6);
+            assert!(matches!(parts[2],IrSeg::Curve{to,..} if to==P::new(x,8.)));
+            assert!(matches!(parts[5],IrSeg::Curve{to,..} if to==b));
+        }
+        assert_eq!(brace(a, b, 0., 0.5, false).1, [IrSeg::Line(b)]);
     }
 
     #[test]

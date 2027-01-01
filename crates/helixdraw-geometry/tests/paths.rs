@@ -1,7 +1,7 @@
 //! Construct, decorate and measure paths through the public geometry API.
 use helixdraw_geometry::{
     Bounds, Font, P, Seg, Subpath, bounds_of,
-    geom::{self, meet},
+    geom::{self, Pattern, PatternKind, Pitch, meet},
     ir::{Item, Style},
     mark::{self, Anchor, Position, Shorten},
 };
@@ -165,6 +165,104 @@ fn invalid_mark_placement_identifies_the_offending_member() {
                 .unwrap_err()
                 .contains(reason)
         );
+    }
+}
+
+fn pattern(kind: PatternKind, pitch: Pitch) -> Pattern {
+    Pattern {
+        kind,
+        pitch,
+        amplitudes: vec![3., 2.],
+        start: 0.,
+        stop: 1.,
+        connect: false,
+    }
+}
+
+#[test]
+fn a_partial_decoration_respects_pitch_phase_and_the_bare_ends() {
+    use PatternKind::*;
+    for (kind, per_cycle) in [(Wave, 16), (Square, 4), (Zigzag, 4)] {
+        let p = Pattern {
+            start: 0.25,
+            stop: 0.875,
+            connect: true,
+            ..pattern(kind, Pitch::Length(8.))
+        };
+        let Item::Line { pts, closed, .. } =
+            p.sample(&line(32.), Style::default()).unwrap()
+        else {
+            panic!()
+        };
+        assert!(!closed);
+        assert_eq!(pts[0], P::new(0., 0.));
+        assert_eq!(pts[1], P::new(8., 0.));
+        assert_eq!(pts[pts.len() - 2], P::new(24., 0.));
+        assert_eq!(pts.last(), Some(&P::new(32., 0.)));
+        let peak = if p.kind == Square {
+            2
+        } else {
+            1 + per_cycle / 4
+        };
+        assert_eq!(pts[peak].y, 3.);
+        assert_eq!(pts[peak + per_cycle / 2].y, -2.);
+    }
+}
+
+#[test]
+fn coils_return_on_the_opposite_side_and_close_without_a_spoke() {
+    let mut p = pattern(PatternKind::Coil, Pitch::Count(2));
+    let mut path = line(40.);
+    let Item::Path { subpaths, .. } = p.sample(&path, Style::default()).unwrap() else {
+        panic!()
+    };
+    let [
+        Seg::Curve { c1: a, .. },
+        Seg::Curve { c1: b, .. },
+        Seg::Curve { to, .. },
+    ] = subpaths[0].segs.as_slice()
+    else {
+        panic!()
+    };
+    assert!(a.y > 0. && b.y < 0.);
+    assert_eq!(*to, P::new(40., 0.));
+    path.closed = true;
+    let Item::Path { subpaths, .. } = p.sample(&path, Style::default()).unwrap() else {
+        panic!()
+    };
+    assert!(subpaths[0].closed && subpaths[0].segs.len() == 4);
+    p.pitch = Pitch::Count(1);
+    assert!(p.sample(&path, Style::default()).is_err());
+}
+
+#[test]
+fn decoration_errors_are_reported_before_sampling() {
+    let mut p = pattern(PatternKind::Wave, Pitch::Count(usize::MAX));
+    let sample = |p: &Pattern| p.sample(&line(40.), Style::default());
+    assert!(sample(&p).unwrap_err().contains("100,000"));
+    p.pitch = Pitch::Length(41.);
+    assert!(sample(&p).unwrap_err().contains("no complete cycle"));
+}
+
+#[test]
+fn a_decoration_requires_positive_pitch() {
+    for pitch in [Pitch::Count(0), Pitch::Length(0.), Pitch::Length(f32::NAN)] {
+        let p = pattern(PatternKind::Wave, pitch);
+        assert!(p.sample(&line(40.), Style::default()).is_err());
+    }
+}
+
+#[test]
+fn an_empty_amplitude_sequence_cannot_be_cycled() {
+    for kind in [
+        PatternKind::Wave,
+        PatternKind::Coil,
+        PatternKind::Square,
+        PatternKind::Zigzag,
+    ] {
+        let mut p = pattern(kind, Pitch::Count(2));
+        p.amplitudes.clear();
+        assert!(p.sample(&line(40.), Style::default()).is_err());
     }
 }
 

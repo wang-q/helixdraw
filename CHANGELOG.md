@@ -2,6 +2,8 @@
 
 ## Unreleased - ReleaseDate
 
+- Report invalid decoration pitches and empty amplitude lists before sampling
+  a path.
 - Draw the complete semicircle of a circular harpoon arrowhead.
 - Leave both arrow stacks unchanged when a two-ended insertion fails
   validation.
