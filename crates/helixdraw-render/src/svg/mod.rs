@@ -1784,4 +1784,166 @@ mod tests {
             }
         }
     }
+
+    fn page(items: &[Item]) -> Drawing<'_> {
+        Drawing {
+            items,
+            font: Font::builtin(),
+            bounds: Bounds {
+                min: P::new(-10., -5.),
+                max: P::new(50., 25.),
+            },
+        }
+    }
+
+    #[test]
+    fn arc_flags_and_reverse_inner_arcs_follow_the_signed_span() {
+        let center = P::new(4., 5.);
+        let style = Style {
+            stroke: Some(RED),
+            ..Style::default()
+        };
+        for (to, large, sweep, end) in [
+            (90., 0, 0, "4 -7"),
+            (-90., 0, 1, "4 -3"),
+            (270., 1, 0, "4 -3"),
+            (-270., 1, 1, "4 -7"),
+        ] {
+            let items = [
+                Item::Arc {
+                    center,
+                    r: 2.,
+                    from: 0.,
+                    to,
+                    style: style.clone(),
+                },
+                Item::Wedge {
+                    center,
+                    inner: 1.999,
+                    outer: 2.,
+                    from: 0.,
+                    to,
+                    style: style.clone(),
+                },
+            ];
+            let out = to_svg(page(&items));
+            assert!(
+                out.contains(&format!(r#"d="M 6 -5 A 2 2 0 {large} {sweep} {end}""#)),
+                "{out}"
+            );
+            assert!(
+                out.contains(&format!(
+                    "A 1.999 1.999 0 {large} {} 5.999 -5 Z",
+                    1 - sweep
+                )),
+                "{out}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_compound_clip_ignores_empty_runs_and_preserves_the_hole_and_short_edge() {
+        use crate::ir::Subpath;
+        let start = P::new(2., 1.);
+        let empty = Subpath::new(start, vec![], true);
+        let shape = Item::Path {
+            subpaths: vec![
+                empty.clone(),
+                Subpath::new(
+                    start,
+                    vec![Seg::Line(P::new(2.001, 1.)), Seg::Line(P::new(1., 9.))],
+                    true,
+                ),
+                Subpath::new(
+                    P::new(3., 2.),
+                    vec![Seg::Curve {
+                        c1: P::new(4., 3.),
+                        c2: P::new(5., 4.),
+                        to: P::new(6., 2.),
+                    }],
+                    true,
+                ),
+            ],
+            style: Style {
+                fillrule: FillRule::EvenOdd,
+                ..Style::default()
+            },
+        };
+        let items = [Item::Clip {
+            region: Box::new(shape),
+            items: vec![
+                Item::Line {
+                    pts: vec![start],
+                    closed: true,
+                    style: Style::default(),
+                },
+                Item::Path {
+                    subpaths: vec![empty],
+                    style: Style::default(),
+                },
+                Item::Line {
+                    pts: vec![start, P::new(3., 4.), P::new(5., -1.)],
+                    closed: true,
+                    style: Style {
+                        fill: Some(Paint::Solid(RED)),
+                        ..Style::default()
+                    },
+                },
+            ],
+        }];
+        let doc = to_svg(page(&items));
+        let (defs, body) = doc.split_once("</defs>").unwrap();
+        assert_eq!(defs.matches("<path ").count(), 1);
+        assert!(defs.contains(r#"clip-rule="evenodd""#));
+        assert!(defs.contains("M 2 -1 L 2.001 -1 L 1 -9 Z"));
+        assert!(defs.contains("M 3 -2 C 4 -3, 5 -4, 6 -2 Z"));
+        assert_eq!(body.matches("<path ").count(), 1);
+        assert!(body.contains("M 2 -1 L 3 -4 L 5 1 Z"));
+    }
+
+    #[test]
+    fn arrow_ends_share_the_curve_mask_but_keep_their_own_style() {
+        use crate::ir::{Tip, TipFill, TipKind};
+        let mut style = Style {
+            stroke: Some(RED),
+            arrow: Arrow::Both,
+            fading: Some(Fading::Circle { solid: 0.8 }),
+            ..Style::default()
+        };
+        style.heads.start[0] = Tip {
+            kind: TipKind::To,
+            cap_round: true,
+            join_round: true,
+            ..Tip::head(1.)
+        };
+        style.heads.nstart = 1;
+        style.heads.end[0] = Tip {
+            fill: TipFill::Colour(BLUE),
+            ..Tip::head(1.)
+        };
+        style.heads.nend = 1;
+        let out = to_svg(page(&[Item::Curve {
+            p0: P::new(2., 5.),
+            c1: P::new(10., 1.),
+            c2: P::new(40., 1.),
+            p3: P::new(48., 5.),
+            style,
+        }]));
+        let group = out
+            .split_once(r#"<g mask="url(#mask0)">"#)
+            .unwrap()
+            .1
+            .split_once("</g>")
+            .unwrap()
+            .0;
+        let paths = group
+            .lines()
+            .filter(|l| l.starts_with("<path "))
+            .collect::<Vec<_>>();
+        assert_eq!(paths.len(), 3);
+        assert!(paths[0].contains("M 2 -5 C 10 -1, 40 -1, 48 -5"));
+        assert!(paths[1].contains(r##"fill="#0000ff80""##) && paths[1].contains(" Z"));
+        assert!(paths[2].contains(r#"fill="none""#) && paths[2].contains(" C "));
+        assert!(paths[2].contains(r#"stroke-linecap="round" stroke-linejoin="round""#));
+    }
 }
