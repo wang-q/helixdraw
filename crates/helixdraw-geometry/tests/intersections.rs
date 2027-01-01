@@ -135,3 +135,37 @@ fn a_line_intersection_keeps_its_parameters_when_the_drawing_is_enlarged() {
         assert_eq!(hits, [(0.75, 0.5, P::new(span * 0.5, 0.))], "{span}");
     }
 }
+
+#[test]
+fn a_tangent_is_one_contact_between_a_miss_and_two_crossings() {
+    // y = 3(1-6t)^2, x = 3t. The minimum lies between the two endpoints.
+    let parabola = Seg::Cubic {
+        p0: P::new(0., 3.),
+        c1: P::new(1., -9.),
+        c2: P::new(2., 15.),
+        p3: P::new(3., 75.),
+    };
+    for (y, n) in [(-0.000003, 0), (0., 1), (0.000003, 2)] {
+        let axis = Seg::Line {
+            a: P::new(0., y),
+            b: P::new(3., y),
+        };
+        for (a, b) in [(axis, parabola), (parabola, axis)] {
+            let mut hits = vec![];
+            meet::crossings(a, b, |t, u, p| {
+                assert!((t - u).abs() < 1e-9);
+                assert!((p.y - y).abs() < 1e-8);
+                hits.push(p.x)
+            })
+            .unwrap();
+            assert_eq!(hits.len(), n, "{hits:?}");
+            hits.sort_by(f32::total_cmp);
+            if n == 1 {
+                assert_eq!(hits, [0.5]);
+            }
+            if n == 2 {
+                assert!(hits[0] < 0.5 && hits[1] > 0.5);
+            }
+        }
+    }
+}

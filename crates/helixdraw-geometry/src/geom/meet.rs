@@ -80,35 +80,25 @@ fn line_curve(
         }
         return Ok(());
     }
-    let mut accept = |t: f64| {
+    // Once an extremum is on the line, roundoff there must not also
+    // introduce a sign change in each adjacent monotone interval.
+    // Interpolate the signed distances together with their magnitudes.
+    // A distant control should not loosen the tolerance at a nearby endpoint.
+    let distances = ds.map(|d| [d, d.abs()]);
+    let offset = |t| {
+        let [d, scale] = split(distances, t).0[3];
+        if d.abs() <= 8. * f64::EPSILON * scale {
+            0.
+        } else {
+            d
+        }
+    };
+    for t in isolated_roots(&cuts(ds), EPS, offset) {
         let p = at(t);
         let s = along(p);
         if (-EPS..=1. + EPS).contains(&s) {
             emit(s.clamp(0., 1.), t, P::new(p[0] as f32, p[1] as f32))
         }
-    };
-    let ts = cuts(ds);
-    // Test stationary points explicitly: a double root never changes sign.
-    for &t in &ts {
-        if distance(at(t)).abs() <= EPS {
-            accept(t)
-        }
-    }
-    for pair in ts.windows(2) {
-        let (mut l, mut r) = (pair[0], pair[1]);
-        let (dl, dr) = (distance(at(l)), distance(at(r)));
-        if dl * dr >= 0. {
-            continue;
-        }
-        for _ in 0..56 {
-            let m = (l + r) * 0.5;
-            if distance(at(m)) * dl > 0. {
-                l = m
-            } else {
-                r = m
-            }
-        }
-        accept((l + r) * 0.5);
     }
     Ok(())
 }
@@ -696,5 +686,56 @@ mod tests {
             let (c, d) = (P::new(x, -1.), P::new(x, 1.));
             assert_eq!(line_line(a, b, c, d), Some((0.5, 0.5, P::new(x, 0.))));
         }
+    }
+
+    #[test]
+    fn a_cubic_tangent_returns_one_root_even_between_binary_subdivisions() {
+        let start = P::new(0., 0.);
+        let end = P::new(3., 0.);
+        // y(t) = 3 (a (1 - t) - b t)^2 touches the axis at a / (a + b).
+        for (a, b) in [
+            (1., 1.),
+            (1., 2.),
+            (2., 1.),
+            (1., 5.),
+            (2., 3.),
+            (1024., 5120.),
+        ] {
+            let curve = [
+                [0., 3. * a * a],
+                [1., a * a - 2. * a * b],
+                [2., b * b - 2. * a * b],
+                [3., 3. * b * b],
+            ];
+            let mut hits = vec![];
+            line_curve(start, end, curve, &mut |s, t, p| hits.push((s, t, p))).unwrap();
+            let root = a / (a + b);
+            assert_eq!(hits.len(), 1, "{root} {hits:?}");
+            let (s, t, p) = hits[0];
+            assert!((s - root).abs() < 1e-12 && (t - root).abs() < 1e-12);
+            assert!(f64::from(p.y).abs() <= 1e-12 * a * b);
+        }
+    }
+
+    #[test]
+    fn a_tangent_does_not_mask_a_separate_crossing_or_snap_a_nearby_endpoint() {
+        let roots = |heights: [f64; 4]| {
+            let mut hits = vec![];
+            let curve = [0, 1, 2, 3].map(|i| [i as f64, heights[i]]);
+            line_curve(P::new(0., 0.), P::new(3., 0.), curve, &mut |_, t, _| {
+                hits.push(t)
+            })
+            .unwrap();
+            hits
+        };
+        // (3t - 1)^2 (3t - 2) touches the axis, then crosses it.
+        let hits = roots([-2., 3., -4., 4.]);
+        assert_eq!(hits.len(), 2);
+        assert!((hits[0] - 1. / 3.).abs() < 1e-12);
+        assert!((hits[1] - 2. / 3.).abs() < 1e-12);
+        // y(t) = 1 - (2^60 + 1)t^3 starts one unit above the axis.
+        let hits = roots([1., 1., 1., -2f64.powi(60)]);
+        assert_eq!(hits.len(), 1);
+        assert!((hits[0] - 2f64.powi(-20)).abs() < 1e-14);
     }
 }

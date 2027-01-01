@@ -2,6 +2,8 @@
 
 ## Unreleased - ReleaseDate
 
+- Avoid duplicate or missing intersections where a line touches a cubic curve
+  between its endpoints.
 - Preserve line intersections when large finite coordinates would overflow
   single-precision products or sums.
 - Keep projecting square dash caps on scatter circles that cross the edge of a
