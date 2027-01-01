@@ -173,3 +173,45 @@ fn a_square_cap_can_enter_the_clip_without_the_dashed_circle_centerline() {
     assert!(raster.bounds.max.x >= b.max.x);
     assert_eq!(raster.bounds.min.x, -0.125);
 }
+
+#[test]
+fn a_reversed_swatch_strip_keeps_named_colors_and_leaves_none_empty() {
+    use helixdraw_geometry::axis;
+    let last = (palette::NAMES.len() - 1) as f64;
+    let at = |i| P::new((last * axis::fraction(i as f64, [last, 0.])) as f32, 0.);
+    let (centers, colors) = palette::NAMES
+        .iter()
+        .enumerate()
+        .filter_map(|(i, name)| palette::get(name).map(|color| (at(i), color)))
+        .unzip();
+    let strip = batch(scatter::circles(
+        centers,
+        Box::new(Disks {
+            radius: 0.4,
+            radii: None,
+            colors: Some(colors),
+            style: Style::default(),
+        }),
+        None,
+    ));
+    let font = Font::builtin();
+    for (i, name) in palette::NAMES.iter().rev().enumerate() {
+        let clip = ClipBounds::new(Bounds::point(P::new(i as f32, 0.)).grow(0.25));
+        let mut visible = clip.paths(&strip, font);
+        if *name != "none" {
+            let Some(Item::Circle { style, .. }) = visible.next() else {
+                panic!("missing {name}")
+            };
+            let Some(Paint::Solid(color)) = style.fill else {
+                panic!()
+            };
+            assert_eq!(Some(color), palette::get(name));
+            if matches!(*name, "track" | "border" | "paper") {
+                assert!(color.a > 0. && color.a < 1.);
+            } else {
+                assert_eq!(color.a, 1.);
+            }
+        }
+        assert!(visible.next().is_none());
+    }
+}
