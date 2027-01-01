@@ -675,4 +675,134 @@ mod tests {
         );
         assert!(Item::Markers(Box::new(batch)).geometry_is_finite());
     }
+
+    #[test]
+    fn each_styled_primitive_checks_its_own_dimensions_and_the_shared_pen() {
+        let p = P::new(1., 2.);
+        let style = Style::default;
+        let shapes = |n| {
+            [
+                Item::Line {
+                    pts: vec![p, P::new(n, 1.)],
+                    closed: false,
+                    style: style(),
+                },
+                Item::Curve {
+                    p0: p,
+                    c1: p,
+                    c2: P::new(1., n),
+                    p3: p,
+                    style: style(),
+                },
+                Item::Arc {
+                    center: p,
+                    r: 4.,
+                    from: n,
+                    to: 90.,
+                    style: style(),
+                },
+                Item::Wedge {
+                    center: p,
+                    inner: n,
+                    outer: 5.,
+                    from: 1.,
+                    to: 90.,
+                    style: style(),
+                },
+                Item::Circle {
+                    center: p,
+                    r: n,
+                    style: style(),
+                },
+                Item::Ellipse {
+                    center: p,
+                    rx: n,
+                    ry: 2.,
+                    style: style(),
+                },
+                Item::Rect {
+                    min: p,
+                    max: P::new(8., 9.),
+                    radius: n,
+                    style: style(),
+                },
+            ]
+        };
+        for (mut good, bad) in shapes(2.).into_iter().zip(shapes(f32::INFINITY)) {
+            assert!(good.geometry_is_finite());
+            assert!(!bad.geometry_is_finite(), "{bad:?}");
+            good.style_mut().unwrap().width = f32::NAN;
+            assert!(!good.geometry_is_finite(), "{good:?}");
+        }
+    }
+
+    #[test]
+    fn nested_text_and_math_validate_both_metrics_and_placement() {
+        let color = Rgba::rgb(1., 0., 0.);
+        let pos = P::new(0., 0.);
+        let parts = MathLayout {
+            width: 2.,
+            height: 1.,
+            depth: 0.,
+            baseline: 1.,
+            axis: 0.25,
+            items: vec![],
+        };
+        let mut math = Item::Math {
+            pos,
+            metrics: parts.metrics(10.),
+            parts,
+            anchor: Anchor::West,
+            latex: String::new(),
+            color,
+            size: 10.,
+            rotate: 0.,
+            style: MathStyle::Inline,
+        };
+        let mut text = Item::Text {
+            pos,
+            text: "ab".into(),
+            anchor: Anchor::Center,
+            size: 10.,
+            color,
+            face: Face::Mono,
+            cut: Cut::Plain,
+            rotate: 10.,
+            text_length: Some(8.),
+        };
+        let finite = |a, b| {
+            Item::Clip {
+                region: Box::new(Item::Circle {
+                    center: pos,
+                    r: 4.,
+                    style: Style::default(),
+                }),
+                items: vec![Item::Opacity {
+                    items: vec![a, b],
+                    opacity: 0.5,
+                    excluded: vec![1],
+                }],
+            }
+            .geometry_is_finite()
+        };
+        assert!(finite(math.clone(), text.clone()));
+        assert!(text.style_mut().is_none());
+        let Item::Text {
+            ref mut text_length,
+            ..
+        } = text
+        else {
+            unreachable!()
+        };
+        *text_length = Some(f32::INFINITY);
+        assert!(!finite(math.clone(), text));
+        let Item::Math {
+            ref mut metrics, ..
+        } = math
+        else {
+            unreachable!()
+        };
+        metrics.descent = f32::NAN;
+        assert!(!math.geometry_is_finite());
+    }
 }
