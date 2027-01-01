@@ -183,3 +183,50 @@ fn phase_and_actuarial_angles_leave_the_argument_under_the_roof_or_above_the_lin
         assert!(set.width >= draw(ord('x')).width);
     }
 }
+
+#[test]
+fn nested_accents_raise_only_the_outer_mark() {
+    let accent = |label: &str, mark, base| Node::Accent {
+        label: label.into(),
+        mark,
+        base: Box::new(base),
+        is_stretchy: Some(false),
+        is_shifty: Some(true),
+    };
+    let plain = draw(ord('x'));
+    for (label, mark) in [
+        (r"\tilde", '~'),
+        (r"\hat", '^'),
+        (r"\bar", 'ˉ'),
+        (r"\vec", '\u{20d7}'),
+    ] {
+        let base = || accent(label, mark, ord('x'));
+        let inner = draw(base());
+        let outer = draw(accent(r"\tilde", '~', base()));
+        assert_eq!((outer.width, outer.depth), (plain.width, plain.depth));
+        // The outer tilde clears the inner ink without counting its depth twice.
+        assert!(
+            outer.height > inner.height && outer.height - inner.height < 0.35,
+            "{label}"
+        );
+        let offsets = |set: &MathLayout| {
+            set.items
+                .iter()
+                .map(|item| match item {
+                    MathDraw::Glyph { y, .. } | MathDraw::Path { y, .. } => {
+                        set.height - y
+                    }
+                    _ => panic!("unexpected accent"),
+                })
+                .collect::<Vec<_>>()
+        };
+        let original = offsets(&inner);
+        let stacked = offsets(&outer);
+        assert_eq!(stacked.len(), 3);
+        assert!((stacked[0] - original[0]).abs() < 1e-9);
+        assert!((stacked[1] - original[1]).abs() < 1e-9);
+        if mark == '~' {
+            assert!(stacked[2] > stacked[1]);
+        }
+    }
+}
