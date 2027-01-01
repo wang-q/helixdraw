@@ -484,3 +484,45 @@ fn typed_atoms_and_explicit_classes_put_the_same_space_between_digits() {
         );
     }
 }
+
+#[test]
+fn continued_fractions_only_drop_the_trailing_null_fence() {
+    let frac = |continued| {
+        draw(Node::GenFrac {
+            numer: Box::new(ord('1')),
+            denom: Box::new(ord('2')),
+            left_delim: None,
+            right_delim: None,
+            continued,
+            has_bar_line: true,
+            bar_size: Some(Measurement::Pt(0.7)),
+        })
+    };
+    for continued in [false, true] {
+        let result = frac(continued);
+        let bars: Vec<_> = result
+            .items
+            .iter()
+            .filter_map(|it| match it {
+                MathDraw::Line {
+                    x,
+                    width,
+                    thickness,
+                    ..
+                } => Some((*x, *width, *thickness)),
+                _ => None,
+            })
+            .collect();
+        let [(left, width, thickness)] = bars[..] else {
+            panic!()
+        };
+        assert!((thickness - 0.07).abs() < 1e-9);
+        assert!((left - 0.12).abs() < 1e-9);
+        let right = result.width - left - width;
+        assert!((right - if continued { 0. } else { 0.12 }).abs() < 1e-9);
+        assert!(
+            glyph(&result, '1').1 < result.baseline
+                && glyph(&result, '2').1 > result.baseline
+        );
+    }
+}

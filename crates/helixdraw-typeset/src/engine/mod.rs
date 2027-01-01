@@ -916,4 +916,35 @@ mod tests {
             );
         }
     }
+
+    #[test]
+    fn a_single_fraction_fence_changes_the_atom_class_and_replaces_null_padding() {
+        let fraction = |continued, left: &str, right: &str| Node::GenFrac {
+            numer: Box::new(ord('1')),
+            denom: Box::new(ord('2')),
+            left_delim: Some(left.into()),
+            right_delim: Some(right.into()),
+            continued,
+            has_bar_line: true,
+            bar_size: Some(Measurement::Pt(0.7)),
+        };
+        let opts = LayoutOptions::default();
+        let plain = fraction(false, ".", "");
+        assert_eq!(node_math_class(&plain), Some(MathClass::Inner));
+        let width = layout_node(&plain, &opts).width;
+        let continued = layout_node(&fraction(true, "", "."), &opts);
+        assert!((width - continued.width - 0.12).abs() < 1e-9);
+        for (l, r) in [("(", "."), (".", ")")] {
+            let node = fraction(false, l, r);
+            assert_eq!(node_math_class(&node), Some(MathClass::Ord));
+            let boxed = layout_node(&node, &opts);
+            let BoxContent::LeftRight { left, inner, right } = boxed.content else {
+                panic!()
+            };
+            assert_eq!(left.width > 0., l == "(");
+            assert_eq!(right.width > 0., r == ")");
+            assert!((inner.width + 0.24 - width).abs() < 1e-9);
+            assert_eq!(boxed.width, left.width + inner.width + right.width);
+        }
+    }
 }
