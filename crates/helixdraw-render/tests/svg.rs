@@ -456,3 +456,91 @@ fn cff_can_be_embedded_whole_or_outlined_but_has_no_true_type_subset() {
         "SVG subsetting requires TrueType outlines"
     );
 }
+
+fn painted_box(fill: Paint) -> Item {
+    Item::Rect {
+        min: P::new(0., 0.),
+        max: P::new(20., 10.),
+        radius: 0.,
+        style: Style {
+            fill: Some(fill),
+            ..Style::default()
+        },
+    }
+}
+
+#[test]
+fn gradient_angles_change_the_ramp_without_turning_the_box() {
+    let top = Rgba::rgb(1., 0., 0.);
+    let bottom = Rgba::rgb(0., 0., 1.);
+    let shade = |angle| painted_box(Paint::Shade { top, bottom, angle });
+    let flat = svg::to_svg(page(&[painted_box(Paint::Solid(top))]));
+    assert!(!flat.contains("<defs>"));
+    let xml = svg::to_svg(page(&[shade(0.), shade(90.), shade(45.)]));
+    assert_eq!(xml.matches("<defs>").count(), 1);
+    assert_eq!(xml.matches("<stop ").count(), 6);
+    assert_eq!(
+        xml.matches(r#"<rect x="0" y="-10" width="20" height="10""#)
+            .count(),
+        3
+    );
+    for (index, axis) in [
+        r#"x1="0.5" y1="0" x2="0.5" y2="1""#,
+        r#"x1="0" y1="0.5" x2="1" y2="0.5""#,
+        r#"x1="0" y1="0" x2="1" y2="1""#,
+    ]
+    .iter()
+    .enumerate()
+    {
+        assert!(
+            xml.contains(&format!(r#"<linearGradient id="shade{index}" {axis}>"#)),
+            "{xml}"
+        );
+        assert_eq!(
+            xml.matches(&format!(r#"fill="url(#shade{index})""#))
+                .count(),
+            1
+        );
+    }
+}
+
+#[test]
+fn gradient_stops_distinguish_radial_fill_from_a_fading_shadow() {
+    let grey = Rgba::rgb(0.5, 0.5, 0.5);
+    let radial = painted_box(Paint::Radial {
+        center: grey,
+        edge: Rgba::rgb(1., 1., 1.),
+    });
+    let xml = svg::to_svg(page(&[radial]));
+    assert!(xml.contains(r#"<radialGradient id="radial0" cx="0.5" cy="0.5" r="0.5">"#));
+    assert!(xml.contains(r##"<stop offset="0" stop-color="#808080"/><stop offset="1" stop-color="#ffffff"/>"##));
+    assert!(xml.contains(r#"fill="url(#radial0)""#));
+    let shadow = svg::to_svg(page(&[painted_box(Paint::Fade(grey))]));
+    assert_eq!(shadow.matches("<radialGradient ").count(), 1);
+    assert!(shadow.contains(r#"fill="url(#fade0)""#));
+    assert_eq!(shadow.matches(r##"stop-color="#808080""##).count(), 3);
+    assert!(shadow.contains(r#"offset="0.85""#));
+    assert_eq!(shadow.matches(r#"stop-opacity="0""#).count(), 1);
+}
+
+#[test]
+fn gradient_ball_has_an_upper_left_focus_and_five_ordered_stops() {
+    for (alpha, suffix) in [(1., ""), (0.5, "80")] {
+        let ball = painted_box(Paint::Ball(Rgba::with_alpha(0., 0., 1., alpha)));
+        let xml = svg::to_svg(page(&[ball]));
+        assert!(xml.contains(r#"cx="0.5" cy="0.5" r="1" fx="0.3" fy="0.3""#));
+        let mut stops = xml.split("<stop ").skip(1);
+        for (offset, rgb) in [
+            ("0", "d9d9ff"),
+            ("0.18", "4040ff"),
+            ("0.36", "0000b3"),
+            ("0.5", "000080"),
+            ("1", "000000"),
+        ] {
+            let expected =
+                format!(r##"offset="{offset}" stop-color="#{rgb}{suffix}"/>"##);
+            assert!(stops.next().unwrap().starts_with(&expected), "{xml}");
+        }
+        assert!(stops.next().is_none());
+    }
+}
