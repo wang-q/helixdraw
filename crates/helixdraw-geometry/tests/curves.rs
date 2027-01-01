@@ -124,3 +124,32 @@ fn vertical_waves_keep_their_middle_crests_after_making_room_for_arrows() {
         Err(geom::NoWave::NonFinite)
     ));
 }
+
+#[test]
+fn mirror_a_short_brace_without_folding_its_shoulders() {
+    let a = P::new(-4., 6.);
+    let b = P::new(-4., 18.);
+    for mirror in [false, true] {
+        let (start, segments) = geom::brace(a, b, 5., 0.25, mirror);
+        let path = resolve(start, segments, false);
+        let sign = if mirror { 1. } else { -1. };
+        let samples = geom::PathSampler::new(&path);
+        let mut last = a;
+        for i in 1..=32 {
+            let p = samples.at_fraction(i as f32 / 32.).unwrap().p;
+            assert!(p.y >= last.y);
+            last = p;
+        }
+        let mut cusp = a;
+        for seg in path.segs {
+            geom::visit_extrema(seg, |p| {
+                assert!((a.y..=b.y).contains(&p.y));
+                assert!((p.x - a.x) * sign >= 0.);
+                if (p.x - cusp.x) * sign > 0. {
+                    cusp = p;
+                }
+            });
+        }
+        assert_eq!(cusp, a.shifted(sign * 5., 3.));
+    }
+}
