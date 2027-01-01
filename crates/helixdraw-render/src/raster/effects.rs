@@ -291,4 +291,65 @@ mod tests {
             .contains("cell too large")
         );
     }
+
+    #[test]
+    fn repeated_cells_keep_their_phase_ink_and_backdrop_at_a_second_period() {
+        let red = Rgba::rgb(1., 0., 0.);
+        for (tile, step) in [
+            (Tile::Dots, 3. * PT),
+            (Tile::Stars, 3. * MM),
+            (Tile::Bricks, 4. * MM),
+            (Tile::LinesLightBlue, 4. * PT),
+            (Tile::DotsLightSteelBlue, 8. * PT),
+        ] {
+            let paint = |color| {
+                let mut pixels = sk::Pixmap::new(128, 128).unwrap();
+                let mut c = Canvas {
+                    pixels: &mut pixels,
+                    transform: Transform::from_scale(64. / step, 64. / step),
+                    mask: None,
+                };
+                let rect = sk::Rect::from_xywh(0., 0., 2. * step, 2. * step).unwrap();
+                c.pattern(
+                    &PathBuilder::from_rect(rect),
+                    sk::FillRule::Winding,
+                    tile,
+                    color,
+                )
+                .unwrap();
+                pixels
+            };
+            let full = paint(red);
+            let unpainted = paint(Rgba { a: 0., ..red });
+            assert!(unpainted.data().iter().all(|&v| v == 0));
+            let at = |x, y| full.pixel(x, y).unwrap();
+            for (x, y) in [(2, 2), (15, 17), (32, 32), (47, 49), (60, 60)] {
+                assert_eq!(at(x, y), at(x + 64, y + 64), "{tile:?}");
+            }
+            match tile {
+                Tile::Dots => {
+                    assert_eq!(at(2, 2).red(), 255);
+                    assert_eq!(at(32, 32).alpha(), 0);
+                }
+                Tile::Stars => {
+                    assert_eq!(at(21, 21).red(), 255);
+                    assert_eq!(at(60, 60).alpha(), 0);
+                }
+                Tile::Bricks => {
+                    assert_eq!(at(16, 8).red(), 255);
+                    assert_eq!(at(16, 32).alpha(), 0);
+                    assert_eq!(at(48, 32).red(), 255);
+                }
+                Tile::LinesLightBlue => {
+                    assert_eq!(at(15, 17).blue(), 255);
+                    assert!(at(15, 17).red() > at(15, 49).red());
+                }
+                Tile::DotsLightSteelBlue => {
+                    assert_eq!(at(32, 32), at(2, 2));
+                    assert!(at(32, 32).blue() > at(32, 32).red());
+                    assert!(at(16, 18).red() < at(32, 32).red());
+                }
+            }
+        }
+    }
 }
