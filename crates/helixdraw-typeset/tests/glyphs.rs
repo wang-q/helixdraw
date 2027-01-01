@@ -190,3 +190,51 @@ fn a_fitted_circle_and_an_ams_square_reserve_the_same_cell() {
         assert!((2. * x + scale * raw.width - square.width).abs() < 1e-8);
     }
 }
+
+#[test]
+fn styled_text_advances_follow_the_embedded_faces_without_italic_correction() {
+    use FontId::*;
+    for id in [
+        AmsRegular,
+        CaligraphicRegular,
+        FrakturRegular,
+        FrakturBold,
+        MainRegular,
+        MainItalic,
+        MainBold,
+        MainBoldItalic,
+        MathItalic,
+        MathBoldItalic,
+        SansSerifBold,
+        SansSerifItalic,
+        SansSerifRegular,
+        ScriptRegular,
+        TypewriterRegular,
+    ] {
+        let face = id.face().unwrap();
+        let em = f64::from(face.units_per_em());
+        let advance = f64::from(
+            face.glyph_hor_advance(face.glyph_index('V').unwrap())
+                .unwrap(),
+        );
+        let pair = Node::Font {
+            font: Some(id),
+            body: Box::new(Node::OrdGroup {
+                body: vec![letter('V', Mode::Text), letter('V', Mode::Text)],
+            }),
+        };
+        let list = prepare(&[pair], INK, MathStyle::Inline).unwrap();
+        // TeX widths are fractional ems, while TrueType advances are rounded to font units.
+        assert!((list.width * em / 2. - advance).abs() <= 1., "{id:?}");
+        let mut parts = list.projected(em as f32);
+        for expected in [0., advance] {
+            let Some(ProjectedMathPart::Glyph { font, slot, at, .. }) = parts.next()
+            else {
+                panic!("missing glyph in {id:?}");
+            };
+            assert_eq!((font, slot), (id, 'V'));
+            assert!((f64::from(at.x) - expected).abs() <= 1., "{id:?}");
+        }
+        assert!(parts.next().is_none());
+    }
+}
