@@ -9,15 +9,20 @@ use helixdraw_render::{
 
 const RED: Rgba = Rgba::rgb(1., 0., 0.);
 const BLUE: Rgba = Rgba::with_alpha(0., 0., 1., 0.5);
-fn export(items: &[Item]) -> (String, String) {
-    let page = Drawing {
+
+fn page(items: &[Item]) -> Drawing<'_> {
+    Drawing {
         items,
         bounds: Bounds {
             min: P::new(-5., -5.),
             max: P::new(80., 60.),
         },
         font: Font::builtin(),
-    };
+    }
+}
+
+fn export(items: &[Item]) -> (String, String) {
+    let page = page(items);
     let svg = svg::to_svg_with_options(page, Default::default()).unwrap();
     let pdf = pdf::to_pdf(page).unwrap();
     (svg, String::from_utf8_lossy(&pdf).into_owned())
@@ -628,4 +633,132 @@ fn arc_sweep_depends_on_the_sign_and_large_arc_on_the_magnitude() {
         }]);
         assert!(s.contains(&format!("A 10 10 0 {flags} ")), "{s}");
     }
+}
+
+#[test]
+fn clip_region_tips_do_not_change_svg_or_pdf_geometry() {
+    let style = Style {
+        stroke: Some(RED),
+        width: 2.,
+        arrow: Arrow::End,
+        ..Style::default()
+    };
+    let a = P::new(0., 0.);
+    let b = P::new(40., 0.);
+    let c = P::new(40., 40.);
+    let mid = P::new(20., 20.);
+    for region in [
+        Item::Line {
+            pts: vec![a, b, c],
+            closed: false,
+            style: style.clone(),
+        },
+        Item::Curve {
+            p0: a,
+            c1: P::new(20., 0.),
+            c2: P::new(40., 20.),
+            p3: c,
+            style: style.clone(),
+        },
+        Item::Path {
+            subpaths: vec![Subpath::new(
+                a,
+                vec![
+                    Seg::Curve {
+                        c1: P::new(10., 0.),
+                        c2: P::new(20., 10.),
+                        to: mid,
+                    },
+                    Seg::Curve {
+                        c1: P::new(20., 30.),
+                        c2: P::new(30., 40.),
+                        to: c,
+                    },
+                ],
+                false,
+            )],
+            style: style.clone(),
+        },
+        Item::Arc {
+            center: a,
+            r: 40.,
+            from: 0.,
+            to: 90.,
+            style,
+        },
+    ] {
+        let mut items = [Item::Clip {
+            region: Box::new(region),
+            items: vec![painted(Paint::Solid(RED), None)],
+        }];
+        let xml = svg::to_svg(page(&items));
+        let bytes = pdf::to_pdf(page(&items)).unwrap();
+        let Item::Clip { region, .. } = &mut items[0] else {
+            unreachable!()
+        };
+        region.style_mut().unwrap().arrow = Arrow::No;
+        assert_eq!(xml, svg::to_svg(page(&items)));
+        assert_eq!(bytes, pdf::to_pdf(page(&items)).unwrap());
+    }
+}
+
+#[test]
+fn clip_window_is_defined_once_for_all_its_children() {
+    let window = Item::Path {
+        subpaths: vec![Subpath::new(
+            P::new(0., 0.),
+            vec![
+                Seg::Line(P::new(60., 0.)),
+                Seg::Line(P::new(60., 40.)),
+                Seg::Line(P::new(0., 40.)),
+            ],
+            true,
+        )],
+        style: Style::default(),
+    };
+    let children = vec![
+        Item::Line {
+            pts: vec![P::new(0., 0.), P::new(60., 40.)],
+            closed: false,
+            style: Style {
+                stroke: Some(RED),
+                width: 2.,
+                ..Style::default()
+            },
+        },
+        Item::Circle {
+            center: P::new(30., 20.),
+            r: 10.,
+            style: Style {
+                fill: Some(Paint::Solid(RED)),
+                ..Style::default()
+            },
+        },
+    ];
+    let (s, _) = export(&[Item::Clip {
+        region: Box::new(window),
+        items: children,
+    }]);
+    assert_eq!(s.matches("<clipPath ").count(), 1);
+    assert_eq!(s.matches("<g ").count(), 1);
+    let (defs, body) = s.split_once("</defs>").unwrap();
+    let boundary = "M 0 -0 L 60 -0 L 60 -40 L 0 -40 Z";
+    assert_eq!(defs.matches(boundary).count(), 1, "{s}");
+    assert!(!body.contains(boundary));
+    let id = defs
+        .split_once("<clipPath id=\"")
+        .unwrap()
+        .1
+        .split('"')
+        .next()
+        .unwrap();
+    let marker = format!(r#"<g clip-path="url(#{id})">"#);
+    let group = body
+        .split_once(&marker)
+        .unwrap()
+        .1
+        .split_once("</g>")
+        .unwrap()
+        .0;
+    assert!(group.contains("stroke-width=\"2\"") && group.contains("<circle "));
 }
