@@ -284,3 +284,32 @@ fn quadratic_formula_contours_restart_at_the_closed_subpath_origin() {
     assert!(out.lines().any(|line| line == "S"));
     assert!(!out.contains("/FontFile"));
 }
+
+#[test]
+fn a_missing_glyph_on_a_later_page_identifies_the_face_and_codepoint() {
+    let first = [label("Title")];
+    for (family, name) in [(Face::Ui, "sans-serif"), (Face::Serif, "serif")] {
+        for (cut, weight) in [
+            (Cut::Plain, "plain"),
+            (Cut::Bold, "bold"),
+            (Cut::Italic, "italic"),
+            (Cut::BoldItalic, "bold-italic"),
+        ] {
+            let mut bad = label("x🌱");
+            let Item::Text {
+                face, cut: style, ..
+            } = &mut bad
+            else {
+                unreachable!()
+            };
+            *face = family;
+            *style = cut;
+            let error = pdf::to_pdf_pages(&[page(&first), page(&[bad])]).unwrap_err();
+            assert!(
+                error.contains(&format!("the {name} {weight} face")),
+                "{error}"
+            );
+            assert!(error.contains("🌱") && error.contains("U+1F331"), "{error}");
+        }
+    }
+}

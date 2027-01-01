@@ -478,4 +478,25 @@ mod tests {
         sfnt[12..16].copy_from_slice(b"glyf");
         assert_eq!(cff_table(&sfnt), None);
     }
+
+    #[test]
+    fn a_missing_character_does_not_reserve_a_subset_slot() {
+        let mut fonts = Fonts::new(Font::builtin());
+        let add =
+            |fonts: &mut Fonts<'_>, text| fonts.use_text(Face::Serif, Cut::Italic, text);
+        let error = add(&mut fonts, "A字").unwrap_err();
+        assert!(
+            error.contains("serif italic") && error.contains("U+5B57"),
+            "{error}"
+        );
+        add(&mut fonts, "B").unwrap();
+        fonts.write(&mut Pdf::new(), &mut Refs::default()).unwrap();
+        let entry = &fonts.entries[fonts.index_of(Face::Serif, Cut::Italic).unwrap()];
+        assert_eq!(entry.glyphs.len(), 2);
+        assert!(entry.encode('字').is_none());
+        assert_ne!(
+            entry.encode('A').unwrap().cid,
+            entry.encode('B').unwrap().cid
+        );
+    }
 }
