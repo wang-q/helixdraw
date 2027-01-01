@@ -1,0 +1,62 @@
+name: GitHub Release
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing vX.Y.Z tag after all five crates are on crates.io
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ inputs.tag }}
+
+jobs:
+  verify:
+    if: github.repository == 'wang-q/helixdraw' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    outputs:
+      commit: ${{ steps.check.outputs.commit }}
+      notes: ${{ steps.check.outputs.notes }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/tags/${{ inputs.tag }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify the tag, changelog and five registry archives
+        id: check
+        env:
+          TAG: ${{ inputs.tag }}
+        run: |
+          python3 -B tools/release.py "$TAG" > "$RUNNER_TEMP/notes.md"
+          echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          echo "notes=$(jq -Rs . "$RUNNER_TEMP/notes.md")" >> "$GITHUB_OUTPUT"
+      - run: cargo test --locked --workspace --all-features
+
+  release:
+    needs: verify
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - name: Create the release once and preserve existing notes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ inputs.tag }}
+          COMMIT: ${{ needs.verify.outputs.commit }}
+          NOTES: ${{ fromJSON(needs.verify.outputs.notes) }}
+        run: |
+          current=$(gh api "repos/$GH_REPO/commits/refs/tags/$TAG" --jq .sha)
+          if [[ "$current" != "$COMMIT" ]]; then
+            echo "The remote tag $TAG no longer points to $COMMIT" >&2
+            exit 1
+          fi
+          if ! gh release view "$TAG" --json url --jq .url; then
+            printf '%s' "$NOTES" | gh release create "$TAG" --verify-tag --title "$TAG" --notes-file -
+          fi

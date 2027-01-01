@@ -2,6 +2,8 @@
 
 ## Unreleased - ReleaseDate
 
+- Verify all five published crates against the release tag and create a
+  GitHub Release from the changelog on manual dispatch.
 - Document how to publish the five crates under one tag and resume an
   interrupted upload without repeating completed steps.
 - Build API pages in dependency order and reject unresolved Rust paths in
