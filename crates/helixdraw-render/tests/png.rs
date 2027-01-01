@@ -530,3 +530,47 @@ fn a_two_cell_heatmap_keeps_its_grid_when_scaled_reflected_or_rotated() {
     assert!(Raster::from_rgba(bounds, 2, 1, &[]).is_err());
     assert!(image().place(f32::NAN, false, false, None).is_err());
 }
+
+#[test]
+fn nested_rectangles_clip_after_scaling_a_translated_frame() {
+    let bounds = Bounds {
+        min: P::new(10., 10.),
+        max: P::new(30., 30.),
+    };
+    let clip = |min, max, child| Item::Clip {
+        region: Box::new(rect(Bounds { min, max }, Paint::Solid(BLUE))),
+        items: vec![child],
+    };
+    let inner = clip(
+        P::new(14., 10.),
+        P::new(25., 25.),
+        rect(bounds, Paint::Solid(RED)),
+    );
+    let items = [clip(P::new(12., 12.), P::new(20., 20.), inner)];
+    let view = Drawing {
+        bounds,
+        ..page(&items)
+    };
+    let out = png::to_png(view, 2).unwrap();
+    let pixels = Pixmap::decode_png(&out).unwrap();
+    assert_eq!((pixels.width(), pixels.height()), (40, 40));
+    // The intersection [14, 20] by [12, 20] becomes columns 8..20, rows 20..36.
+    for y in 0..40 {
+        for x in 0..40 {
+            let pixel = pixels.pixel(x, y).unwrap();
+            let alpha = if (8..20).contains(&x) && (20..36).contains(&y) {
+                255
+            } else {
+                0
+            };
+            assert_eq!(
+                (pixel.red(), pixel.alpha()),
+                (alpha, alpha),
+                "pixel {x},{y}"
+            );
+        }
+    }
+    for scale in [0, u32::MAX] {
+        assert!(png::to_png(view, scale).unwrap_err().contains("dimensions"));
+    }
+}
