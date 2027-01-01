@@ -267,6 +267,8 @@ fn quadratic_formula_contours_restart_at_the_closed_subpath_origin() {
                     x: 1.75,
                     y: 0.5,
                 },
+                Close,
+                LineTo { x: 0.25, y: 0. },
             ],
         }],
     };
@@ -285,7 +287,9 @@ fn quadratic_formula_contours_restart_at_the_closed_subpath_origin() {
     let out = String::from_utf8_lossy(&bytes);
     // After closing, the quadratic starts at (7,14) with control (13,5).
     // The equivalent cubic takes two thirds of each leg towards that control.
-    assert!(out.contains("7 14 m\n13 8 l\nh\n11 8 15 8 19 14 c\n22 14 25 8 28 8 c"));
+    assert!(out.contains(
+        "7 14 m\n13 8 l\nh\n11 8 15 8 19 14 c\n22 14 25 8 28 8 c\nh\n10 14 l"
+    ));
     assert!(out.lines().any(|line| line == "S"));
     assert!(!out.contains("/FontFile"));
 }

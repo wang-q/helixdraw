@@ -174,6 +174,14 @@ fn rule_dashes_and_round_outlines_ignore_the_previous_pen() {
     assert!(xml.contains("stroke-linecap=\"round\" stroke-linejoin=\"round\""));
     let bytes = pdf::to_pdf(page(&items)).unwrap();
     let pdf = String::from_utf8_lossy(&bytes);
+    // Moving only the stored baseline cannot move already placed ink.
+    let mut expanded = items.clone();
+    let Item::Math { parts, .. } = &mut expanded[1] else {
+        unreachable!()
+    };
+    parts.baseline = 0.;
+    assert_eq!(svg::to_svg(page(&expanded)), xml);
+    assert_eq!(pdf::to_pdf(page(&expanded)).unwrap(), bytes);
     let (_, math) = pdf.split_once("[5 5] 0 d").unwrap();
     let (rule, outline) = math.split_once("[6 6] 0 d").unwrap();
     assert!(rule.contains("0 J"), "{math}");
@@ -194,6 +202,8 @@ fn the_rasterized_pen_rounds_only_the_outline() {
     let pix = pixels(&after_dashes());
     assert_eq!(pix.pixel(24, 20).unwrap().alpha(), 0);
     assert_eq!(pix.pixel(25, 20).unwrap().alpha(), 255);
+    assert_eq!(pix.pixel(28, 20).unwrap().alpha(), 255);
+    assert_eq!(pix.pixel(34, 20).unwrap().alpha(), 0);
     assert!(pix.pixel(24, 50).unwrap().alpha() > 200);
     assert_eq!(pix.pixel(22, 50).unwrap().alpha(), 0);
 }
