@@ -2,6 +2,8 @@
 
 ## Unreleased - ReleaseDate
 
+- Compare the rendered SVG and PDF with native PNG in Linux CI, including
+  text bounds, clipping, gradients and group opacity. Check PDF text extraction.
 - Preserve bundled fonts when subset generation fails. Listing the font
   sources now works without fontTools.
 - Check public API documentation for both default and raster-enabled builds.

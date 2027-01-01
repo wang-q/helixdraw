@@ -32,7 +32,7 @@ RUSTDOCFLAGS="-D warnings -D missing-docs" cargo doc --locked --workspace --all-
 
 | 任务 | 检查范围 |
 | --- | --- |
-| Full suite | Linux、macOS、Windows 分别跑全特性测试，各自报告结果 |
+| Full suite | Linux、macOS、Windows 分别跑全特性测试。Linux 另用[外部阅读器](#用独立程序核对写出结果)检查 SVG 和 PDF |
 | Source and default features | 检查格式、维护工具、跨包依赖和默认特性测试，用两组特性运行 Clippy，生成默认特性的 API 文档 |
 | Minimum Rust version | 从工作区清单读取最低 Rust 版本，实跑默认和全特性测试 |
 | WebAssembly | 用两组特性编译 `wasm32-unknown-unknown`，不执行浏览器测试 |
@@ -102,6 +102,23 @@ cargo test --locked -p helixdraw-typeset --test metrics --test fragment
 cargo test --locked -p helixdraw-render --all-features --test svg --test vector --test pdf
 cargo test --locked -p helixdraw-render --all-features --test png --test terminal
 ```
+
+### 用独立程序核对写出结果
+
+[跨格式测试](../crates/helixdraw-render/tests/viewers.rs)把同一页图元写成 PNG、SVG 和 PDF。
+普通全特性测试检查原生 PNG。装有 Firefox 和 Poppler 的 `pdftoppm`、`pdftotext` 时，在 Linux 上运行下面的命令，
+确认两个用例都通过。CI 在 Linux 上单独运行这一组。
+
+```sh
+cargo test --locked -p helixdraw-render --features png --test viewers -- --include-ignored
+```
+
+Firefox 以无头模式打开文字转轮廓的 SVG。Poppler 把 PDF 渲染到同样的 240 × 160 像素，并从 PDF 提取 `Helix`。
+三份位图在相同的 11 个位置检查渐变、裁剪、透明组、箭头和圆的颜色，单通道允许相差 6 级。
+字形边缘受抗锯齿影响，比较的是文字墨迹的四条边与原生 PNG 的差距，每条边允许相差 2 像素。
+
+测试失败时，日志中的 `Viewer outputs` 指向保留样本的目录。CI 仅收集其中的 SVG、PDF 和 PNG，保留七天。
+若 Firefox 由 Snap 安装，请确认它能读取 Cargo 的 `target/tmp/` 并在其中写入截屏。
 
 ### 查看未覆盖的代码
 

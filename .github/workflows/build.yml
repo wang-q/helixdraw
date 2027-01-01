@@ -25,6 +25,27 @@ jobs:
         with:
           persist-credentials: false
       - run: cargo test --locked --workspace --all-features
+      - name: Compare SVG, PDF and PNG in independent viewers
+        if: runner.os == 'Linux'
+        timeout-minutes: 5
+        run: |
+          firefox --version
+          if ! command -v pdftoppm || ! command -v pdftotext; then
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends poppler-utils
+          fi
+          cargo test --locked -p helixdraw-render --features png --test viewers -- --include-ignored
+      - name: Save failed viewer outputs
+        if: failure() && runner.os == 'Linux'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: viewer-outputs-${{ github.run_attempt }}
+          path: |
+            target/tmp/viewers-*/*.png
+            target/tmp/viewers-*/*.svg
+            target/tmp/viewers-*/*.pdf
+          if-no-files-found: ignore
+          retention-days: 7
 
   verify:
     name: Source and default features
