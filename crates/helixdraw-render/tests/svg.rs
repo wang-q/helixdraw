@@ -241,3 +241,78 @@ fn print_images_keep_their_layer_order_sampling_and_clip() {
         .contains("bounds")
     );
 }
+
+#[test]
+fn small_dimensions_and_nearby_points_survive_decimal_formatting() {
+    let stroke = Style {
+        stroke: Some(Rgba::rgb(0., 0., 0.)),
+        width: 0.001,
+        ..Style::default()
+    };
+    let mut tiny = label("A", Face::Ui, Cut::Plain);
+    let Item::Text { size, .. } = &mut tiny else {
+        unreachable!()
+    };
+    *size = 0.001;
+    let items = [
+        Item::Circle {
+            center: P::new(0., 0.),
+            r: 0.001,
+            style: stroke.clone(),
+        },
+        Item::Circle {
+            center: P::new(2., 2.),
+            r: 0.005,
+            style: stroke.clone(),
+        },
+        Item::Line {
+            pts: vec![P::new(10., 1.), P::new(10.001, 1.)],
+            closed: false,
+            style: stroke,
+        },
+        tiny,
+    ];
+    let out = svg::to_svg(page(&items));
+    for part in [
+        r#"r="0.001""#,
+        r#"r="0.005""#,
+        r#"stroke-width="0.001""#,
+        "M 10 -1 L 10.001 -1",
+        r#"font-size="0.001""#,
+    ] {
+        assert!(out.contains(part), "{out}");
+    }
+}
+
+#[test]
+fn explicit_fractional_width_overrides_only_the_multi_character_run() {
+    let mut items = [
+        label("1000000000000000", Face::Ui, Cut::Plain),
+        label("A", Face::Ui, Cut::Plain),
+    ];
+    assert_eq!(svg::to_svg(page(&items)).matches("textLength=").count(), 1);
+    for item in &mut items {
+        let Item::Text {
+            anchor,
+            text_length,
+            ..
+        } = item
+        else {
+            unreachable!()
+        };
+        *anchor = Anchor::East;
+        *text_length = Some(126.5);
+    }
+    for out in [
+        svg::to_svg(page(&items)),
+        svg::to_svg_with_fonts(page(&items)).unwrap(),
+        svg::to_svg_with_subsets(page(&items)).unwrap(),
+    ] {
+        assert_eq!(out.matches("textLength=").count(), 1);
+        let line = out
+            .lines()
+            .find(|line| line.contains("1000000000000000</text>"))
+            .unwrap();
+        assert!(line.contains(r#"textLength="126.5""#), "{line}");
+    }
+}
