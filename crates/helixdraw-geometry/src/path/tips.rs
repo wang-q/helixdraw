@@ -83,7 +83,7 @@ struct Stack {
 }
 
 impl Stack {
-    fn push(&mut self, spec: TipSpec, stop: Option<Stop>) -> Result<(), String> {
+    fn check_push(&self, stop: Option<Stop>) -> Result<(), String> {
         let n = self.tips.len();
         if n == MAX_TIPS {
             return Err(format!("An end can stack at most {MAX_TIPS} arrows"));
@@ -93,14 +93,17 @@ impl Stack {
                 "Only the innermost tip at each end can use `stop='base'`".into()
             );
         }
+        if stop.is_some() && self.stop.is_some() {
+            return Err("Specify only one `stop` per end".into());
+        }
+        Ok(())
+    }
+
+    fn push(&mut self, spec: TipSpec, stop: Option<Stop>) {
         if let Some(stop) = stop {
-            if self.stop.is_some() {
-                return Err("Specify only one `stop` per end".into());
-            }
-            self.stop = Some(n as u8 + u8::from(stop == Stop::Base));
+            self.stop = Some(self.tips.len() as u8 + u8::from(stop == Stop::Base));
         }
         self.tips.push(spec);
-        Ok(())
     }
 
     // An explicit quick cut is independent of the default tangent placement.
@@ -131,11 +134,17 @@ pub fn push(
     tip: TipSpec,
     stop: Option<Stop>,
 ) -> Result<(), String> {
-    if matches!(at, Arrow::Start | Arrow::Both) {
-        spec.start.push(tip, stop)?;
+    let ends: &mut [&mut Stack] = match at {
+        Arrow::No => return Ok(()),
+        Arrow::Start => &mut [&mut spec.start],
+        Arrow::End => &mut [&mut spec.end],
+        Arrow::Both => &mut [&mut spec.start, &mut spec.end],
+    };
+    for end in ends.iter() {
+        end.check_push(stop)?;
     }
-    if matches!(at, Arrow::End | Arrow::Both) {
-        spec.end.push(tip, stop)?;
+    for end in ends {
+        end.push(tip, stop);
     }
     Ok(())
 }
@@ -1443,4 +1452,135 @@ fn bent(p: P, bend: f32, dir: (f32, f32), left: (f32, f32), at: P) -> (f32, f32)
         at.x + along * dir.0 + across * left.0,
         at.y + along * dir.1 + across * left.1,
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const FRAME: Frame = Frame {
+        width: 2.,
+        total: 6.,
+    };
+
+    fn spec(kind: TipKind) -> TipSpec {
+        TipSpec {
+            kind,
+            length: None,
+            width: None,
+            inset: None,
+            angle: None,
+            side: None,
+            line: None,
+            sep: None,
+            fill: TipFill::Ink,
+            ink: None,
+            scale: (1., 1.),
+            slant: 0.,
+            arc: None,
+            reversed: false,
+            harpoon: false,
+            swap: false,
+            cap: None,
+            join: None,
+            mode: None,
+        }
+    }
+
+    fn fixed(dim: f32) -> Size {
+        Size::Length {
+            dim,
+            lf: 0.,
+            lwf: 0.,
+        }
+    }
+
+    #[test]
+    fn dimensions_use_the_unscaled_length_and_the_selected_stroke() {
+        let mut s = spec(TipKind::Stealth);
+        s.length = Some(Size::Stroke {
+            dim: 2.,
+            lwf: 2.,
+            outer: 0.5,
+        });
+        s.width = Some(Size::Length {
+            dim: 1.,
+            lf: 0.5,
+            lwf: 0.5,
+        });
+        s.inset = Some(fixed(2.));
+        s.sep = Some(fixed(3.));
+        s.scale = (2., 0.5);
+        let t = apply(defaults(s.kind, FRAME), s, FRAME).unwrap();
+        assert_eq!((t.length, t.width, t.inset, t.sep), (20., 4.5, 4., 3.));
+        s.angle = Some(60.);
+        s.side = Some(fixed(8.));
+        let t = apply(defaults(s.kind, FRAME), s, FRAME).unwrap();
+        assert!((t.length - 8. * 3_f32.sqrt()).abs() < 1e-5);
+        assert!((t.width - 4.).abs() < 1e-5);
+        s.side = None;
+        s.angle = Some(90.);
+        let t = apply(defaults(s.kind, FRAME), s, FRAME).unwrap();
+        assert!((t.width - 10.).abs() < 1e-5);
+    }
+
+    #[test]
+    fn invalid_dimensions_are_reported_when_resolving_a_stack() {
+        for (dim, message) in [
+            (-1., "negative"),
+            (f32::NAN, "finite"),
+            (f32::INFINITY, "finite"),
+        ] {
+            let mut a = ArrowSpec::default();
+            let mut t = spec(TipKind::CmRight);
+            t.line = Some(fixed(1.));
+            t.length = Some(fixed(dim));
+            push(&mut a, Arrow::End, t, None).unwrap();
+            assert!(
+                resolve(&a, &Style::default())
+                    .unwrap_err()
+                    .contains(message)
+            );
+        }
+    }
+
+    #[test]
+    fn quick_tips_follow_curved_siblings_only_on_the_same_end() {
+        let mut a = ArrowSpec::default();
+        let mut s = spec(TipKind::Triangle);
+        s.mode = Some(TipMode::Quick);
+        push(&mut a, Arrow::Both, s, None).unwrap();
+        s.mode = Some(TipMode::Bend);
+        push(&mut a, Arrow::End, s, Some(Stop::Base)).unwrap();
+        let (arrow, h) = resolve(&a, &Style::default()).unwrap();
+        assert_eq!(arrow, Arrow::Both);
+        assert!(h.quick_start && !h.quick_end);
+        assert_eq!(h.start[0].mode, TipMode::Quick);
+        assert_eq!(h.end[0].mode, TipMode::Flex(1.));
+        assert_eq!(h.end[1].mode, TipMode::Bend);
+        assert_eq!(h.stop_end, 2);
+        assert!(
+            push(&mut a, Arrow::End, s, None)
+                .unwrap_err()
+                .contains("innermost")
+        );
+        push(&mut a, Arrow::Start, s, Some(Stop::Tip)).unwrap();
+        assert!(
+            push(&mut a, Arrow::Start, s, Some(Stop::Tip))
+                .unwrap_err()
+                .contains("only one")
+        );
+    }
+
+    #[test]
+    fn a_rejected_pair_of_tips_leaves_both_stacks_unchanged() {
+        let mut a = ArrowSpec::default();
+        let t = spec(TipKind::Bar);
+        for _ in 0..MAX_TIPS {
+            push(&mut a, Arrow::End, t, None).unwrap();
+        }
+        let before = a.clone();
+        assert!(push(&mut a, Arrow::Both, t, Some(Stop::Tip)).is_err());
+        assert_eq!(a, before);
+    }
 }

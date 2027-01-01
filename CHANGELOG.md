@@ -2,6 +2,8 @@
 
 ## Unreleased - ReleaseDate
 
+- Leave both arrow stacks unchanged when a two-ended insertion fails
+  validation.
 - Reject non-finite gradient angles and fading parameters when validating IR
   geometry, including items nested inside clips.
 - Extract the drawing model, geometry, typesetting and output crates from
