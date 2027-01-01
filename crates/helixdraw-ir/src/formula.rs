@@ -411,3 +411,74 @@ impl MathLayout {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn em_projection_accounts_for_path_origin_and_all_control_points() {
+        use MathPath::*;
+        let commands = [
+            MoveTo { x: 0., y: 0. },
+            LineTo { x: 1., y: 1. },
+            QuadTo {
+                x1: 0.5,
+                y1: -1.,
+                x: 2.,
+                y: 1.,
+            },
+            CubicTo {
+                x1: 1.,
+                y1: 1.,
+                x2: 0.,
+                y2: 2.,
+                x: 2.,
+                y: 0.,
+            },
+            Close,
+        ];
+        let path = ProjectedMathPath {
+            commands: &commands,
+            x: 1.,
+            y: 2.,
+            ascent: 3.,
+            size: 10.,
+        };
+        let mut it = path.iter();
+        assert_eq!(it.len(), 5);
+        assert!(matches!(it.next(),Some(PathCmd::Move(p)) if p==P::new(10.,10.)));
+        assert!(matches!(it.next(),Some(PathCmd::Line(p)) if p==P::new(20.,0.)));
+        assert!(
+            matches!(it.next(),Some(PathCmd::Quad(a,b)) if (a,b)==(P::new(15.,20.),P::new(30.,0.)))
+        );
+        assert!(
+            matches!(it.next(),Some(PathCmd::Cubic(a,b,c)) if (a,b,c)==(P::new(20.,0.),P::new(10.,-10.),P::new(30.,10.)))
+        );
+        assert!(matches!(it.next(), Some(PathCmd::Close)));
+    }
+
+    #[test]
+    fn an_overflowing_control_point_invalidates_an_otherwise_finite_outline() {
+        let cmds = [MathPath::QuadTo {
+            x1: f64::MAX,
+            y1: 0.,
+            x: 0.,
+            y: 0.,
+        }];
+        let path = ProjectedMathPath {
+            commands: &cmds,
+            x: 0.,
+            y: 0.,
+            ascent: 1.,
+            size: 10.,
+        };
+        let part = ProjectedMathPart::Path {
+            cmds: path,
+            fill: false,
+            width: 1.,
+            color: Rgba::rgb(1., 0., 0.),
+        };
+        assert!(!part.geometry_is_finite());
+    }
+}

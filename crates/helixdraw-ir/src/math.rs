@@ -135,3 +135,29 @@ pub enum MathPart {
         color: Rgba,
     },
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_deep_formula_has_its_center_below_the_baseline() {
+        let m = MathBox {
+            width: 14.,
+            ascent: 2.,
+            descent: 6.,
+        };
+        let p = P::new(5., 3.);
+        let layout = m.place(p, Anchor::East);
+        assert_eq!(layout.origin, P::new(-9., 3.));
+        assert_eq!(layout.center, P::new(-2., 1.));
+        assert_eq!(math_center(m, p, Anchor::East), layout.center);
+        assert_eq!(
+            layout.bounds,
+            Bounds {
+                min: P::new(-9., -3.),
+                max: P::new(5., 5.)
+            }
+        );
+    }
+}
