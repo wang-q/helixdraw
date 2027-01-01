@@ -171,7 +171,7 @@ fn rotating_a_prepared_radical_keeps_its_ink_and_selectable_digits() -> Result<(
 }
 
 #[test]
-fn a_fragment_and_a_positioned_formula_agree_after_visible_ink_expands_the_box() {
+fn smashing_a_glyph_preserves_its_ink_without_reserving_line_height() {
     use helixdraw::{ir::ProjectedMathPart, typeset::prepare};
     let ink = Rgba::rgb(0., 0., 0.);
     let body = [Node::Smash {
@@ -191,6 +191,7 @@ fn a_fragment_and_a_positioned_formula_agree_after_visible_ink_expands_the_box()
     };
     assert_eq!(at.y, 0.);
     let svg = svg::formula_fragment(&layout, 16.);
-    assert_eq!(svg.ascent, layout.metrics(16.).ascent);
-    assert!((svg.view_box[3] - svg.ascent).abs() < 1e-5);
+    assert_eq!(svg.ascent, 0.);
+    assert!(svg.body.contains("<path"));
+    assert!((svg.view_box[3] - layout.metrics(16.).ascent).abs() < 1e-5);
 }

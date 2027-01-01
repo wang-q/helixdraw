@@ -18,7 +18,9 @@ pub struct Fragment {
     /// are not used for this: they are the same numbers printed with fewer
     /// decimals, and taking the rounded one would invent a scale of 0.99996.
     pub view_box: [f32; 4],
-    /// Distance from the top of the viewport down to the baseline.
+    /// Nominal ascent for inline layout, in pixels. A smashed formula can
+    /// reserve zero ascent while its viewport still contains visible ink.
+    /// Use `MathLayout::metrics(size).ascent` for the baseline in that viewport.
     pub ascent: f32,
 }
 
@@ -46,7 +48,7 @@ pub fn formula_fragment(list: &DisplayList, size: f32) -> Fragment {
             rounded(left + list.width + right),
             rounded(list.height + list.depth),
         ],
-        ascent: list.metrics(size).ascent,
+        ascent: list.baseline as f32 * size,
     }
 }
 
@@ -637,7 +639,7 @@ mod tests {
     }
 
     #[test]
-    fn fragment_extent_includes_overhang_and_uses_the_visible_ascent() {
+    fn fragment_extent_includes_overhang_and_preserves_the_nominal_ascent() {
         let color = Color::rgb(0., 0., 0.);
         let list = DisplayList {
             baseline: 0.5,
@@ -672,7 +674,8 @@ mod tests {
         };
         let out = formula_fragment(&list, 16.);
         assert_eq!(out.view_box, [-4., 0., 44., 16.]);
-        assert_eq!(out.ascent, 12.);
+        assert_eq!(out.ascent, 8.);
+        assert_eq!(list.metrics(16.).ascent, 12.);
         assert_eq!(
             out.body,
             r#"<rect x="-4" y="2" width="44" height="8" fill="rgba(0,0,0,1)"/>"#

@@ -8,8 +8,8 @@
   coincides with its endpoint.
 - Preserve pattern opacity when sampling a precolored tile for a marker or
   arrow tip.
-- Align standalone SVG formula fragments with their drawing baseline when
-  visible ink expands the nominal box.
+- Document and test nominal SVG fragment ascent separately from the viewport
+  needed to show all formula ink.
 - Report invalid formula sizes and pixel overflow in direct typesetting. Share
   the projected geometry check with drawing items.
 - Reject non-finite formula lengths and array spacing before laying out
