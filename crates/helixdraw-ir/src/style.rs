@@ -657,8 +657,154 @@ impl Style {
             .iter()
             .all(|value| value.is_finite())
             && self.core.is_none_or(f32::is_finite)
+            && !matches!(self.fill, Some(Paint::Shade { angle, .. }) if !angle.is_finite())
+            && self.fading.is_none_or(|fading| match fading {
+                Fading::Side { angle, .. } => angle.is_finite(),
+                Fading::Circle { solid } | Fading::Ring { solid } => solid.is_finite(),
+            })
             && self.heads.start.iter().all(Tip::geometry_is_finite)
             && self.heads.end.iter().all(Tip::geometry_is_finite)
             && (self.arrow == Arrow::No || Tip::head(self.width).geometry_is_finite())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const A: Rgba = Rgba::with_alpha(0., 0., 1., 0.5);
+    const B: Rgba = Rgba::rgb(1., 0.5, 0.);
+
+    #[test]
+    fn interpolation_preserves_endpoints_and_hex_clamps_channels() {
+        let end = Rgba::rgb(0.001, 0., 0.25);
+        assert_eq!(mix(B, end, 1.), end);
+        assert_eq!(mix(A, B, 0.5).hex(), "#804080bf");
+        assert_eq!(Rgba::rgb(-1., 0.5, 1.5).hex(), "#0080ff");
+    }
+
+    #[test]
+    fn gradients_clamp_the_sampling_position_and_fade_both_stops() {
+        for paint in [
+            Paint::Shade {
+                top: A,
+                bottom: B,
+                angle: 90.,
+            },
+            Paint::Radial { center: A, edge: B },
+        ] {
+            assert_eq!(paint.at(-0.1), A);
+            assert_eq!(paint.at(2.), B);
+            assert_eq!(paint.at(0.5), mix(A, B, 0.5));
+            assert_eq!(paint.fade(0.5).at(0.).a, 0.25);
+            assert_eq!(paint.fade(0.5).at(1.).a, 0.5);
+        }
+        for paint in [
+            Paint::Solid(A),
+            Paint::Ball(A),
+            Paint::Fade(A),
+            Paint::Pattern {
+                tile: Tile::Bricks,
+                color: A,
+            },
+        ] {
+            assert_eq!(paint.fade(0.5).at(0.7), Rgba { a: 0.25, ..A });
+        }
+        for (tile, hex) in [
+            (Tile::LinesLightBlue, "#e6e6ff"),
+            (Tile::DotsLightSteelBlue, "#afc3dd"),
+        ] {
+            assert_eq!(Paint::Pattern { tile, color: A }.at(1.).hex(), hex);
+        }
+    }
+
+    #[test]
+    fn cardinal_names_and_vectors_are_unambiguous_in_y_up_coordinates() {
+        for (name, dir) in [
+            ("north", (0., 1.)),
+            ("south", (0., -1.)),
+            ("west", (-1., 0.)),
+            ("east", (1., 0.)),
+        ] {
+            let side = Side::of(name).unwrap();
+            assert_eq!(side.word(), name);
+            assert_eq!(side.toward(), dir);
+        }
+        assert!(Side::of("northwest").is_none());
+    }
+
+    #[test]
+    fn a_dash_pattern_has_bounded_pairs_and_at_least_one_visible_stroke() {
+        for invalid in [
+            &[][..],
+            &[1.],
+            &[1.; 10],
+            &[0., 1., 0., 2.],
+            &[1., -1.],
+            &[1., f32::NAN],
+            &[f32::INFINITY, 0.],
+        ] {
+            assert!(Dash::of(invalid).is_none(), "{invalid:?}");
+        }
+        let pattern = [0., 1., 1., 0., 2., 2., 3., 3.];
+        let dash = Dash::of(&pattern).unwrap();
+        assert_eq!(dash.parts(), pattern);
+        assert!(dash.stretched(20., 0.).is_none());
+        let dash = Dash::of(&[4., 2.]).unwrap();
+        let (longer, phase) = dash.stretched(22., 3.).unwrap();
+        assert_eq!(phase, 1.);
+        assert!((longer.parts()[1] - 8. / 3.).abs() < 1e-5);
+        assert_eq!(dash.stretched(2., 5.), Some((dash, 0.)));
+    }
+
+    #[test]
+    fn a_zero_width_stroke_cannot_paint_a_core_or_enlarge_the_bounds() {
+        let mut s = Style {
+            stroke: Some(A),
+            width: 0.,
+            double: Some(B),
+            ..Style::default()
+        };
+        assert_eq!(s.edge(), 0.);
+        assert_eq!(s.paint_passes().count(), 1);
+        assert!(s.outer_stroke().is_none());
+        s.width = 2.;
+        s.core = Some(0.);
+        assert_eq!(s.edge(), 2.);
+        assert_eq!(s.paint_passes().count(), 1);
+        s.tips = Tips::Proper;
+        assert!(!s.heads_drawn(0.) && s.heads_drawn(0.1));
+        s.tips = Tips::Never;
+        assert!(!s.heads_drawn(1.));
+    }
+
+    #[test]
+    fn nonfinite_gradient_and_mask_geometry_fails_the_item_check() {
+        let angle = f32::NAN;
+        let s = Style {
+            fill: Some(Paint::Shade {
+                top: A,
+                bottom: B,
+                angle,
+            }),
+            ..Style::default()
+        };
+        assert!(!s.geometry_is_finite());
+        for fading in [
+            Fading::Side {
+                side: Side::East,
+                angle,
+            },
+            Fading::Circle { solid: f32::NAN },
+            Fading::Ring {
+                solid: f32::INFINITY,
+            },
+        ] {
+            let s = Style {
+                fading: Some(fading),
+                ..Style::default()
+            };
+            assert!(!s.geometry_is_finite(), "{fading:?}");
+        }
     }
 }

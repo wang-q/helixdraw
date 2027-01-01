@@ -1,7 +1,7 @@
 //! Build and move a batch or a row through the public IR interface.
 use helixdraw_ir::{
-    Anchor, Item, MarkerKind, MarkerOutline, MarkerRaster, Markers, MathBox, MathDraw,
-    MathLayout, MathStyle, OutlineCommand, P, Rgba, Seg, Style,
+    Anchor, Fading, Item, MarkerKind, MarkerOutline, MarkerRaster, Markers, MathBox,
+    MathDraw, MathLayout, MathStyle, OutlineCommand, P, Paint, Rgba, Seg, Style,
     font::{Cut, Face, Font},
     geometry_is_finite,
     layout::{Measure, MeasuredRow, MeasuredRun, map_row_points},
@@ -133,6 +133,35 @@ fn a_trimmed_text_run_and_formula_share_one_translated_baseline() {
     assert_eq!(text.gap, Some(0.));
     assert_eq!(formula.origin, P::new(36., 2.));
     assert_eq!(formula.bounds.min.x - text.bounds.max.x, 6.);
+}
+
+#[test]
+fn invalid_paint_geometry_is_rejected_inside_a_clip() {
+    let circle = |style| Item::Circle {
+        center: P::new(5., 0.),
+        r: 3.,
+        style,
+    };
+    for style in [
+        Style {
+            fading: Some(Fading::Ring { solid: f32::NAN }),
+            ..Style::default()
+        },
+        Style {
+            fill: Some(Paint::Shade {
+                top: INK,
+                bottom: INK,
+                angle: f32::INFINITY,
+            }),
+            ..Style::default()
+        },
+    ] {
+        let clip = Item::Clip {
+            region: Box::new(circle(Style::default())),
+            items: vec![circle(style)],
+        };
+        assert!(!geometry_is_finite(&clip));
+    }
 }
 
 #[test]

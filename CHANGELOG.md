@@ -2,6 +2,8 @@
 
 ## Unreleased - ReleaseDate
 
+- Reject non-finite gradient angles and fading parameters when validating IR
+  geometry, including items nested inside clips.
 - Extract the drawing model, geometry, typesetting and output crates from
   HelixLang. The `helixdraw` crate exposes all four modules without requiring
   a host language. The `png` feature adds PNG and terminal output.
