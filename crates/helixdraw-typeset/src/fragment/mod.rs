@@ -396,4 +396,145 @@ mod tests {
         setter.charge(1).unwrap();
         assert!(setter.charge(1).is_err());
     }
+
+    pub(super) fn options() -> Options<'static> {
+        Options {
+            font: Font::builtin(),
+            face: Face::Mono,
+            cut: Cut::Plain,
+            size: 10.,
+            color: Rgba::rgb(0., 0., 1.),
+            width: None,
+            align: Align::Left,
+        }
+    }
+
+    pub(super) fn labels(block: &Block) -> Vec<(&str, P)> {
+        block
+            .row
+            .items
+            .iter()
+            .filter_map(|(item, _)| match item {
+                Item::Text { text, pos, .. } => Some((text.as_str(), *pos)),
+                _ => None,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_formula_preserves_its_native_anchor_only_as_a_bare_fragment() {
+        use crate::node::{Glyph, Mode};
+        let math = [Part::Math {
+            source: "x",
+            body: vec![Node::Ord {
+                glyph: Glyph::new('x'),
+                mode: Mode::Math,
+            }],
+            style: MathStyle::Inline,
+        }];
+        let bare = typeset(&math, options()).unwrap();
+        let column = typeset(
+            &math,
+            Options {
+                width: Some(40.),
+                align: Align::Right,
+                ..options()
+            },
+        )
+        .unwrap();
+        assert!(bare.is_formula() && !column.is_formula());
+        let expected = 40. - bare.measure().width;
+        assert_eq!(column.measure().width, 40.);
+        for (block, x) in [(bare, 0.), (column, expected)] {
+            let row = block.into_row();
+            let [
+                (
+                    Item::Math {
+                        latex,
+                        pos,
+                        metrics,
+                        parts,
+                        ..
+                    },
+                    Some(m),
+                ),
+            ] = row.items.as_slice()
+            else {
+                panic!("missing formula")
+            };
+            assert_eq!(latex, "x");
+            assert_eq!(*pos, P::new(x, 0.));
+            assert_eq!((m.up, m.down), (metrics.ascent, metrics.descent));
+            assert_eq!(metrics.width, parts.metrics(10.).width);
+        }
+    }
+
+    #[test]
+    fn inserting_a_block_fixes_the_last_advance_only_if_more_items_follow() {
+        for more in [true, false] {
+            let fragment = typeset(
+                &[Part::Text("a"), Part::Break(0.25), Part::Text("bc")],
+                options(),
+            )
+            .unwrap();
+            let measure = fragment.measure();
+            let mut row = Row::default();
+            fragment.append_to(&mut row, 7., 9., more);
+            assert_eq!(
+                (row.extents.up, row.extents.down),
+                (measure.up, measure.down)
+            );
+            let [
+                (Item::Text { pos: first, .. }, _),
+                (
+                    Item::Text {
+                        pos: last,
+                        text_length,
+                        ..
+                    },
+                    Some(width),
+                ),
+            ] = row.items.as_slice()
+            else {
+                panic!("missing row")
+            };
+            assert_eq!(*first, P::new(7., 9.));
+            assert_eq!(*last, P::new(7., -5.5));
+            assert_eq!(width.width, 12.);
+            assert_eq!(*text_length, more.then_some(12.));
+        }
+    }
+
+    #[test]
+    fn finite_input_that_overflows_a_measured_line_is_an_error() {
+        for (size, width) in [
+            (10., Some(f32::NAN)),
+            (-1., None),
+            (f32::INFINITY, None),
+            (10., Some(0.)),
+        ] {
+            let err = typeset(
+                &[],
+                Options {
+                    size,
+                    width,
+                    ..options()
+                },
+            )
+            .err()
+            .unwrap();
+            assert!(err.contains("nonnegative size"));
+        }
+        let err = typeset(
+            &[Part::Text("ABCD")],
+            Options {
+                size: f32::MAX,
+                ..options()
+            },
+        )
+        .err()
+        .unwrap();
+        assert!(err.contains("geometry"), "{err}");
+        assert!(labels(&typeset(&[], options()).unwrap()).is_empty());
+    }
 }
