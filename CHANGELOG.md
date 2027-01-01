@@ -2,6 +2,7 @@
 
 ## Unreleased - ReleaseDate
 
+- Reject non-finite interval endpoints before sampling path decorations.
 - Return only the requested portion of a small closed path when slicing it by
   distance.
 - Align endpoint arrows with the limiting tangent when a cubic control point

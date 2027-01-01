@@ -308,3 +308,23 @@ fn tick_fractions_agree_with_lines_projected_into_an_offset_viewport() {
         assert_eq!(line.segs, [Seg::Line(P::new(tick, page.max.y))]);
     }
 }
+
+#[test]
+fn a_nonfinite_decoration_interval_cannot_be_shortened_to_a_valid_pitch() {
+    for (start, stop) in [
+        (f32::NAN, 1.),
+        (0., f32::NAN),
+        (0., f32::INFINITY),
+        (f32::NEG_INFINITY, 1.),
+    ] {
+        for pitch in [Pitch::Count(2), Pitch::Length(10.)] {
+            let p = Pattern {
+                start,
+                stop,
+                ..pattern(PatternKind::Wave, pitch)
+            };
+            let result = p.sample(&line(40.), Style::default());
+            assert!(result.is_err(), "accepted {start}..{stop}");
+        }
+    }
+}

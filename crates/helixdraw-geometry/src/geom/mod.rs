@@ -574,6 +574,9 @@ impl Pattern {
         if self.amplitudes.is_empty() {
             return Err("a decoration needs at least one amplitude");
         }
+        if !self.start.is_finite() || !self.stop.is_finite() {
+            return Err("decoration interval endpoints must be finite");
+        }
         let (cycles, stop) = match self.pitch {
             Pitch::Count(0) => return Err("a decoration needs at least one cycle"),
             Pitch::Count(n) => (n, self.stop),
