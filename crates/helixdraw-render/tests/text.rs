@@ -36,12 +36,31 @@ fn label(text: &str, size: f32) -> Item {
 fn zero_size_needs_no_glyph() {
     let items = [label("字", 0.)];
     assert!(!svg::to_svg(page(&items)).contains("<text "));
-    pdf::to_pdf(page(&items)).unwrap();
-    let visible = [label("字", 12.)];
-    assert!(pdf::to_pdf(page(&visible)).is_err());
+    for (family, expected) in [
+        (
+            Face::Ui,
+            "sans-serif plain face has no glyph for `字` (U+5B57)",
+        ),
+        (Face::Mono, "monospace font supports ASCII only"),
+    ] {
+        let mut item = label("字", 12.);
+        let Item::Text { face, .. } = &mut item else {
+            unreachable!()
+        };
+        *face = family;
+        let err = pdf::to_pdf(page(std::slice::from_ref(&item))).unwrap_err();
+        assert!(err.contains(expected) && err.contains('字'), "{err}");
+        let Item::Text { size, .. } = &mut item else {
+            unreachable!()
+        };
+        *size = 0.;
+        let bytes = pdf::to_pdf(page(&[item])).unwrap();
+        assert!(!String::from_utf8_lossy(&bytes).contains("/FontFile"));
+    }
     #[cfg(feature = "png")]
     {
         use helixdraw_render::png::to_png;
+        let visible = [label("字", 12.)];
         assert_eq!(
             to_png(page(&items), 1).unwrap(),
             to_png(page(&[]), 1).unwrap()

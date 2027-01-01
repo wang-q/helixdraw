@@ -2,7 +2,8 @@
 use helixdraw_render::{
     ir::{
         Anchor, Bounds, Cap, Dash, Drawing, Item, Join, MathDraw, MathLayout, MathPath,
-        MathStyle, P, Paint, Rgba, Style, font::Font,
+        MathStyle, P, Paint, Rgba, Style,
+        font::{Font, math::FontId},
     },
     pdf, svg,
 };
@@ -316,19 +317,27 @@ fn standalone_fragments_scale_rules_overhangs_and_contours_with_their_viewport()
     }
 }
 
+fn glyph(font: FontId, ch: char, scale: f64) -> MathDraw {
+    MathDraw::Glyph {
+        font,
+        char_code: ch as u32,
+        color: BLACK,
+        x: 0.,
+        y: 0.75,
+        scale,
+    }
+}
+
 #[test]
 fn fallback_glyphs_survive_svg_but_require_an_embeddable_face_for_pdf_and_png() {
-    use helixdraw_render::ir::math_font::FontId;
     for ch in ['文', '🌱', '\u{0378}'] {
-        let glyph = |scale| MathDraw::Glyph {
-            font: FontId::CjkRegular,
-            char_code: ch as u32,
-            color: BLACK,
-            x: 0.,
-            y: 0.75,
-            scale,
-        };
-        let items = [formula(vec![glyph(1.), glyph(0.)], 0.)];
+        let items = [formula(
+            vec![
+                glyph(FontId::CjkRegular, ch, 1.),
+                glyph(FontId::CjkRegular, ch, 0.),
+            ],
+            0.,
+        )];
         let page = page(&items);
         let svg = svg::to_svg_with_options(page, Default::default()).unwrap();
         // Local font availability determines which SVG representation is used.
@@ -352,18 +361,7 @@ fn fallback_glyphs_survive_svg_but_require_an_embeddable_face_for_pdf_and_png() 
 
 #[test]
 fn a_zero_size_occupies_no_font_resource_in_any_writer() {
-    use helixdraw_render::ir::math_font::FontId;
-    let mut item = formula(
-        vec![MathDraw::Glyph {
-            font: FontId::CjkRegular,
-            char_code: '汉' as u32,
-            color: BLACK,
-            x: 0.,
-            y: 0.75,
-            scale: 1.,
-        }],
-        0.,
-    );
+    let mut item = formula(vec![glyph(FontId::CjkRegular, '汉', 1.)], 0.);
     let Item::Math {
         size,
         metrics,
@@ -421,14 +419,38 @@ fn pdf_rejects_nonfinite_color_in_a_grouped_formula_even_on_a_later_page() {
 
 #[test]
 fn pdf_validates_alpha_on_individual_glyphs() {
-    let glyph = MathDraw::Glyph {
-        font: helixdraw_render::ir::math_font::FontId::MathItalic,
-        char_code: 'x' as u32,
-        x: 0.,
-        y: 0.75,
-        scale: 1.,
-        color: Rgba::with_alpha(0., 0., 0., f32::NAN),
+    let mut glyph = glyph(FontId::MathItalic, 'x', 1.);
+    let MathDraw::Glyph { color, .. } = &mut glyph else {
+        unreachable!()
     };
+    color.a = f32::NAN;
     let error = pdf::to_pdf(page(&[formula(vec![glyph], 0.)])).unwrap_err();
     assert!(error.contains("contains a non-finite number"), "{error}");
+}
+
+#[test]
+fn pdf_skips_invisible_glyphs_before_selecting_math_fonts() {
+    for scale in [0., -1.] {
+        let items = [formula(vec![glyph(FontId::CjkRegular, '汉', scale)], 0.)];
+        let bytes = pdf::to_pdf(page(&items)).unwrap();
+        let content = String::from_utf8_lossy(&bytes);
+        assert!(!content.contains("/Type /Font") && !content.contains("/ToUnicode"));
+    }
+}
+
+#[test]
+fn pdf_distinguishes_a_missing_formula_face_from_a_missing_glyph() {
+    for (face, expected) in [
+        (
+            FontId::CjkRegular,
+            "PDF writer: math font `CJK-Regular` not found",
+        ),
+        (
+            FontId::MathItalic,
+            "PDF writer: the math font `Math-Italic` has no glyph for `汉` (U+6C49)",
+        ),
+    ] {
+        let items = [formula(vec![glyph(face, '汉', 1.)], 0.)];
+        assert_eq!(pdf::to_pdf(page(&items)).unwrap_err(), expected);
+    }
 }
