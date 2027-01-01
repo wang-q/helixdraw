@@ -112,6 +112,14 @@ fn source_groups_preserve_the_definition_and_the_call_in_nested_clips() {
     assert_eq!(out.matches("data-hxs-line=").count(), 3);
     assert!(out.contains(r#"data-hxs-line="3" data-hxs-each-copy="4" data-hxs-usepic-line="15" data-hxs-usepic-each-copy="2""#));
     assert_eq!(out.matches("<g ").count(), out.matches("</g>").count());
+
+    let named = svg::with_alt(out.clone(), "A & B\t<\"C\">\r\n增长").unwrap();
+    let attributes =
+        r#" role="img" aria-label="A &amp; B&#9;&lt;&quot;C&quot;&gt;&#13;&#10;增长""#;
+    assert!(named.lines().next().unwrap().contains(attributes));
+    assert_eq!(named.replacen(attributes, "", 1), out);
+    assert!(svg::with_alt(named, "again").is_err());
+    assert!(svg::with_alt(out, "\n  ").is_err());
 }
 
 #[test]
@@ -148,7 +156,8 @@ fn invalid_xml_is_reported_through_each_fallible_entry_point() {
         assert!(title.contains(&code), "{title}");
         assert!(svg::to_html_with_fonts(fig, "title").is_err());
         assert!(svg::to_html_with_subsets(fig, "title").is_err());
-        assert!(svg::with_alt(svg::to_svg(page(&[])), &text).is_err());
+        let alt = svg::with_alt(svg::to_svg(page(&[])), &text).unwrap_err();
+        assert!(alt.contains(&code), "{alt}");
     }
 }
 
