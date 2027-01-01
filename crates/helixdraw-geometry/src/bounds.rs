@@ -443,4 +443,81 @@ mod tests {
         assert!((r.min.y / 1e37 + 1.).abs() < 1e-5);
         assert!((r.max.y / 1e37 - 3.).abs() < 1e-5);
     }
+
+    #[test]
+    fn italic_overhang_extends_the_ink_without_moving_the_line_box() {
+        use crate::ir::{
+            Anchor,
+            font::{Cut, Face},
+        };
+        let font = Font::builtin();
+        let label = |size, rotate| Item::Text {
+            pos: P::new(2., 7.),
+            anchor: Anchor::West,
+            text: "jf".into(),
+            size,
+            face: Face::Serif,
+            cut: Cut::Italic,
+            rotate,
+            color: crate::palette::text(),
+            text_length: None,
+        };
+        let straight = label(40., 0.);
+        let advance = words_box(&straight, font).unwrap();
+        let ink = item_bounds(&straight, font).unwrap();
+        assert!(
+            ink.min.x < advance.min.x && ink.max.x > advance.max.x,
+            "{ink:?} {advance:?}"
+        );
+        let rotated = label(40., 90.);
+        assert_eq!(words_box(&rotated, font), Some(advance));
+        let b = checked_item_bounds(&rotated, font).unwrap().unwrap();
+        let center = straight.text_placement(font).unwrap().center;
+        assert!((b.min.y - center.y - (ink.min.x - center.x)).abs() < 1e-4);
+        assert!((b.max.y - center.y - (ink.max.x - center.x)).abs() < 1e-4);
+        assert_eq!(item_bounds(&label(0., 90.), font), None);
+    }
+
+    #[test]
+    fn a_formula_turns_overhanging_rules_about_the_advance_center() {
+        use crate::ir::{Anchor, MathDraw, MathLayout, MathStyle};
+        let font = Font::builtin();
+        let color = crate::palette::text();
+        let parts = MathLayout {
+            baseline: 0.75,
+            axis: 0.25,
+            width: 2.,
+            height: 0.75,
+            depth: 0.25,
+            items: vec![MathDraw::Rect {
+                x: -0.5,
+                y: 0.,
+                width: 2.75,
+                height: 0.5,
+                color,
+            }],
+        };
+        let item = Item::Math {
+            pos: P::new(3., 1.),
+            anchor: Anchor::West,
+            rotate: 90.,
+            latex: String::new(),
+            size: 8.,
+            color,
+            style: MathStyle::Inline,
+            metrics: parts.metrics(8.),
+            parts,
+        };
+        assert_eq!(
+            words_box(&item, font),
+            Some(Bounds {
+                min: P::new(3., -1.),
+                max: P::new(19., 7.)
+            })
+        );
+        // The pivot is (11,3), with 4 extra pixels to the left and 2 to the right.
+        let b = item_bounds(&item, font).unwrap();
+        assert!((b.min.x - 7.).abs() < 1e-5 && (b.max.x - 15.).abs() < 1e-5);
+        assert!((b.min.y + 9.).abs() < 1e-5 && (b.max.y - 13.).abs() < 1e-5);
+    }
 }
