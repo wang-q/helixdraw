@@ -43,8 +43,9 @@
   placement.
 - Preserve terminal line junctions when an opaque paper or screen background
   is skipped.
-- Expand unit and public API tests for all four components and verify shared
-  drawing bounds and typeset output through the root crate.
+- Test fonts, path geometry, formula layout and output in each component's
+  unit and integration suites. Exercise clipped scatter plots, marked curves,
+  tables with formulas and Unicode math across formats through the root crate.
 - Align single-glyph custom operators on the math axis with or without stacked
   limits. Keep longer operators on the surrounding baseline.
 - Keep letters at their original positions under multi-character cancellation
