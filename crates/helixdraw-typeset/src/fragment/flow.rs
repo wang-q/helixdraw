@@ -430,4 +430,160 @@ mod tests {
         assert_eq!(flow.lines.len(), 1);
         assert_eq!(flow.lines[0].1, 2.);
     }
+
+    use super::super::{
+        Baseline, FontChange, Options,
+        tests::{labels, options},
+        typeset,
+    };
+
+    #[test]
+    fn a_font_switch_cannot_split_a_word_or_undo_a_nonbreaking_space() {
+        let opt = Options {
+            width: Some(18.),
+            ..options()
+        };
+        for first in ["A\u{a0}", "AB"] {
+            let input = [
+                Part::Text("xx "),
+                Part::Text(first),
+                Part::Styled(FontChange::Bold, vec![Part::Text("C")]),
+            ];
+            let block = typeset(&input, opt).unwrap();
+            assert_eq!(
+                labels(&block),
+                [
+                    ("xx", P::new(0., 0.)),
+                    (first.trim(), P::new(0., -12.)),
+                    ("C", P::new(12., -12.))
+                ]
+            );
+            let err = typeset(
+                &input,
+                Options {
+                    width: Some(17.),
+                    ..opt
+                },
+            )
+            .err()
+            .unwrap();
+            assert!(err.contains("18.00") && err.contains("17.00"));
+        }
+    }
+
+    #[test]
+    fn cjk_pairs_and_hyphens_wrap_without_stranding_punctuation() {
+        let opt = Options {
+            width: Some(18.),
+            ..options()
+        };
+        let block = typeset(&[Part::Text("甲乙（丙）丁。")], opt).unwrap();
+        assert_eq!(
+            labels(&block),
+            [
+                ("甲乙", P::new(0., 0.)),
+                ("（丙）", P::new(0., -12.)),
+                ("丁。", P::new(0., -24.))
+            ]
+        );
+        let block = typeset(&[Part::Text("a--bb-cc")], opt).unwrap();
+        assert_eq!(
+            labels(&block),
+            [
+                ("a--", P::new(0., 0.)),
+                ("bb-", P::new(0., -12.)),
+                ("cc", P::new(0., -24.))
+            ]
+        );
+    }
+
+    #[test]
+    fn justification_distributes_space_over_distinct_gaps_and_retries_the_whole_next_word()
+     {
+        let block = typeset(
+            &[
+                Part::Text("  a   b "),
+                Part::Mbox(vec![Part::Text("c")]),
+                Part::Text(" def"),
+                Part::Break(-0.25),
+                Part::Text("g h "),
+            ],
+            Options {
+                width: Some(36.),
+                align: Align::Justify,
+                ..options()
+            },
+        )
+        .unwrap();
+        assert_eq!(
+            labels(&block),
+            [
+                ("a", P::new(0., 0.)),
+                ("b", P::new(15., 0.)),
+                ("c", P::new(30., 0.)),
+                ("def", P::new(0., -12.)),
+                ("g h", P::new(0., -21.5)),
+            ]
+        );
+    }
+
+    #[test]
+    fn column_tolerance_allows_roundoff_but_rejects_actual_overflow() {
+        let content = [Part::Text("aa bb")];
+        for (width, count) in [
+            (30. - COLUMN_EPSILON / 2., 1),
+            (30. - 2. * COLUMN_EPSILON, 2),
+        ] {
+            let opt = Options {
+                width: Some(width),
+                align: Align::Center,
+                ..options()
+            };
+            let block = typeset(&content, opt).unwrap();
+            assert_eq!(labels(&block).len(), count);
+            assert!(
+                (labels(&block)[0].1.x
+                    - (width - if count == 1 { 30. } else { 12. }) / 2.)
+                    .abs()
+                    < 1e-5
+            );
+        }
+    }
+
+    #[test]
+    fn a_bottom_aligned_paragraph_keeps_its_inner_lines_inside_an_unbreakable_box() {
+        let paragraph = Part::Parbox {
+            width: 1.5,
+            baseline: Baseline::Bottom,
+            body: vec![Part::Text("ab cd")],
+        };
+        let parts = [
+            Part::Mbox(vec![Part::Text(" a "), paragraph]),
+            Part::Text("e"),
+        ];
+        let block = typeset(&parts, options()).unwrap();
+        assert_eq!(
+            labels(&block),
+            [
+                ("a", P::new(6., 0.)),
+                ("ab", P::new(18., 12.)),
+                ("cd", P::new(18., 0.)),
+                ("e", P::new(33., 0.))
+            ]
+        );
+        assert_eq!(block.width, 39.);
+        for invalid in [
+            Part::Paragraph,
+            Part::Break(0.),
+            Part::List {
+                numbered: true,
+                items: vec![],
+            },
+        ] {
+            let err = typeset(&[Part::Mbox(vec![invalid])], options())
+                .err()
+                .unwrap();
+            assert!(err.contains("text box"));
+        }
+    }
 }
