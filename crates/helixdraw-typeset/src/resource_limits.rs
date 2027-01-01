@@ -172,8 +172,15 @@ pub(crate) fn validate_input(
                 body,
                 cols: preamble,
                 hlines_before_row,
+                row_gaps,
+                arraystretch,
                 ..
             } => {
+                if !arraystretch.is_finite()
+                    || row_gaps.iter().flatten().any(|m| !m.is_finite())
+                {
+                    return Err("Expected finite array row spacing".into());
+                }
                 let cols = body.iter().map(Vec::len).max().unwrap_or(0).max(1);
                 let gaps = body
                     .iter()
@@ -181,6 +188,14 @@ pub(crate) fn validate_input(
                 let specs = preamble.as_deref().unwrap_or_default();
                 let mut rules = 0usize;
                 for spec in specs {
+                    if spec
+                        .pregap
+                        .iter()
+                        .chain(&spec.postgap)
+                        .any(|gap| !gap.is_finite())
+                    {
+                        return Err("Expected finite array column spacing".into());
+                    }
                     match (&spec.align_type, spec.align.as_deref()) {
                         (AlignType::Align, None | Some("l" | "c" | "r")) => {}
                         (AlignType::Separator, Some("|" | ":")) => rules += 1,
@@ -193,6 +208,26 @@ pub(crate) fn validate_input(
                 hlines_before_row
                     .iter()
                     .fold(work, |cost, rules| cost.saturating_add(rules.len()))
+            }
+            Node::Rule {
+                shift,
+                width,
+                height,
+            } if !width.is_finite()
+                || !height.is_finite()
+                || shift.is_some_and(|m| !m.is_finite()) =>
+            {
+                return Err("Expected finite rule dimensions".into());
+            }
+            Node::Kern { dimension }
+            | Node::Cr {
+                size: Some(dimension),
+            }
+            | Node::GenFrac {
+                bar_size: Some(dimension),
+                ..
+            } if !dimension.is_finite() => {
+                return Err("Expected a finite formula length".into());
             }
             Node::Op {
                 name: Some(name), ..
@@ -341,5 +376,23 @@ mod tests {
         let max = MAX_LAYOUT_OUTPUT_ITEMS;
         assert_eq!(output_cost(&stack((max - 1) as f64)), Ok(max));
         assert!(validate_layout(&stack(max as f64)).is_err());
+    }
+
+    #[test]
+    fn checking_an_inactive_branch_validates_lengths_without_charging_extra_nodes() {
+        use crate::node::Measurement;
+        let choice = |gap| Node::MathChoice {
+            display: vec![Node::Space],
+            text: vec![],
+            script: vec![],
+            scriptscript: vec![Node::Kern {
+                dimension: Measurement::Mu(gap),
+            }],
+        };
+        let mut remaining = 3;
+        validate_input(&[choice(-2.)], &mut remaining).unwrap();
+        assert_eq!(remaining, 0);
+        let err = validate_input(&[choice(f64::INFINITY)], &mut 3).unwrap_err();
+        assert!(err.contains("finite"));
     }
 }

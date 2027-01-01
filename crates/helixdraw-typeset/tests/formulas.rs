@@ -351,3 +351,47 @@ fn limits_preserve_the_baseline_of_a_custom_operator() {
         assert!(glyph(&limits, 'i').1 > glyph(&limits, 'A').1);
     }
 }
+
+#[test]
+fn nonfinite_lengths_are_rejected_before_their_containing_boxes_are_measured() {
+    use helixdraw_typeset::node::Measurement::*;
+    let bad = [
+        Node::Kern {
+            dimension: Mu(f64::NAN),
+        },
+        Node::Rule {
+            shift: Some(Ex(f64::INFINITY)),
+            width: Em(1.),
+            height: Pt(2.),
+        },
+        Node::Rule {
+            shift: None,
+            width: Pt(f64::NEG_INFINITY),
+            height: Pt(2.),
+        },
+        Node::Rule {
+            shift: None,
+            width: Em(1.),
+            height: Em(f64::NAN),
+        },
+        Node::Cr {
+            size: Some(Pt(f64::INFINITY)),
+        },
+        Node::GenFrac {
+            continued: false,
+            numer: Box::new(ord('1')),
+            denom: Box::new(ord('2')),
+            has_bar_line: true,
+            left_delim: None,
+            right_delim: None,
+            bar_size: Some(Pt(f64::NAN)),
+        },
+    ];
+    for node in bad {
+        let invalid = Node::OrdGroup {
+            body: vec![ord('x'), node, ord('y')],
+        };
+        let out = prepare(&[invalid], Rgba::rgb(0., 0., 0.), MathStyle::Display);
+        assert!(out.unwrap_err().contains("finite"));
+    }
+}

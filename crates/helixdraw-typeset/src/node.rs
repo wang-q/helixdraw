@@ -74,6 +74,14 @@ pub enum Measurement {
     Pt(f64),
 }
 
+impl Measurement {
+    pub(crate) fn is_finite(self) -> bool {
+        match self {
+            Self::Em(n) | Self::Ex(n) | Self::Mu(n) | Self::Pt(n) => n.is_finite(),
+        }
+    }
+}
+
 /// Column alignment spec for array environments.
 #[derive(Debug, Clone)]
 pub struct AlignSpec {
@@ -288,6 +296,19 @@ mod tests {
             let glyph = Glyph::new(ch);
             assert_eq!(glyph.ch, ch);
             assert_eq!(glyph.variant, Variant::Normal);
+        }
+    }
+
+    #[test]
+    fn all_length_units_allow_signed_finite_distances() {
+        use Measurement::*;
+        for unit in [Em, Mu, Ex, Pt] {
+            for n in [-1., 0., 0.125, f64::MAX] {
+                assert!(unit(n).is_finite());
+            }
+            for n in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+                assert!(!unit(n).is_finite());
+            }
         }
     }
 }

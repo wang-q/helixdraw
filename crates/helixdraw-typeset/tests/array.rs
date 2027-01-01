@@ -215,3 +215,29 @@ fn dashed_separators_stop_at_the_row_and_are_bounded_before_drawing() {
     let err = prepare(&[table], Rgba::rgb(0., 0., 0.), MathStyle::Inline).unwrap_err();
     assert!(err.contains("resource limit"), "{err}");
 }
+
+#[test]
+fn invalid_numeric_array_options_are_rejected_even_if_outer_spacing_is_suppressed() {
+    for field in ["before", "after", "stretch", "gap"] {
+        let mut table = array("c", &["1", "2"]);
+        let Node::Array {
+            cols: Some(columns),
+            hskip_before_and_after,
+            arraystretch,
+            row_gaps,
+            ..
+        } = &mut table
+        else {
+            unreachable!()
+        };
+        *hskip_before_and_after = Some(false);
+        match field {
+            "before" => columns[0].pregap = Some(f64::NAN),
+            "after" => columns[0].postgap = Some(f64::INFINITY),
+            "stretch" => *arraystretch = f64::NAN,
+            _ => row_gaps.push(Some(Measurement::Pt(f64::NEG_INFINITY))),
+        }
+        let out = prepare(&[table], Rgba::rgb(0., 0., 0.), MathStyle::Inline);
+        assert!(out.is_err(), "accepted invalid {field}");
+    }
+}
