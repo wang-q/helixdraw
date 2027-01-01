@@ -507,4 +507,71 @@ mod tests {
         assert_eq!(parse_kind("to"), parse_kind(">"));
         assert!(parse_kind("triangle?").unwrap_err().contains("triangle?"));
     }
+
+    #[test]
+    fn reversed_and_flipped_marks_use_the_local_tangent_for_their_base() {
+        let path = Path {
+            segs: vec![geom::Seg::Line {
+                a: P::new(2., 0.),
+                b: P::new(2., 40.),
+            }],
+            closed: false,
+        };
+        let mut spec = shape("triangle", Position::Length(12.)).unwrap();
+        spec.anchor = Anchor::Base;
+        spec.length = Some(8.);
+        spec.width = Some(4.);
+        spec.reversed = true;
+        spec.flip = true;
+        spec.slant = 0.5;
+        spec.line_width = Some(1.);
+        spec.shorten = Some(Shorten::Start);
+        let mut last = shape("circle", Position::Fraction(0.75)).unwrap();
+        last.shorten = Some(Shorten::End);
+        let placed = place(&path, &Style::default(), &[spec, last], 1.).unwrap();
+        assert_eq!((placed.trim_start, placed.trim_end), (12., 14.));
+        let Item::Path { subpaths, style } = &placed.items[0] else {
+            panic!()
+        };
+        let mark = &subpaths[0];
+        assert_eq!(mark.start, P::new(2., 4.));
+        assert_eq!(
+            mark.segs,
+            [
+                crate::Seg::Line(P::new(0., 11.)),
+                crate::Seg::Line(P::new(4., 13.))
+            ]
+        );
+        assert!(style.fill.is_some() && style.stroke.is_some());
+    }
+
+    #[test]
+    fn a_zero_cut_still_claims_the_end_and_errors_keep_the_member_index() {
+        let mut path = Path {
+            segs: vec![geom::Seg::Line {
+                a: P::new(0., 0.),
+                b: P::new(16., 0.),
+            }],
+            closed: false,
+        };
+        let mut end = shape("bar", Position::Length(16.)).unwrap();
+        end.shorten = Some(Shorten::End);
+        let style = Style::default();
+        let one = |path: &Path, spec: &Spec| {
+            place(path, &style, std::slice::from_ref(spec), 1.)
+        };
+        assert_eq!(one(&path, &end).unwrap().trim_end, 0.);
+        let err = place(&path, &style, &[end.clone(), end.clone()], 1.).unwrap_err();
+        assert!(err.contains("Only one") && err.ends_with("item 2"), "{err}");
+        path.closed = true;
+        assert!(one(&path, &end).unwrap_err().contains("closed"));
+        path.closed = false;
+        end.position = Position::Length(17.);
+        assert!(one(&path, &end).unwrap_err().contains("past"));
+        let mut whole = shape("circle", Position::Length(4.)).unwrap();
+        whole.shorten = Some(Shorten::End);
+        assert!(one(&path, &whole).unwrap_err().contains("leaving no path"));
+        path.segs.clear();
+        assert!(one(&path, &whole).unwrap_err().contains("positive length"));
+    }
 }
