@@ -1,0 +1,119 @@
+//! Preserve source characters and advances across font and fallback boundaries.
+use helixdraw_ir::{MathDraw, MathStyle, ProjectedMathPart, Rgba};
+use helixdraw_typeset::{
+    node::{FontId, Glyph, Measurement, Mode, Node},
+    prepare,
+};
+
+const INK: Rgba = Rgba::rgb(0.2, 0.3, 0.5);
+
+fn letter(ch: char, mode: Mode) -> Node {
+    Node::Ord {
+        glyph: Glyph::new(ch),
+        mode,
+    }
+}
+
+#[test]
+fn a_font_run_keeps_mathematical_unicode_and_the_gap_around_fallback_ink() {
+    use FontId::*;
+    let mut body: Vec<_> = "a𝐀𝑥汉".chars().map(|ch| letter(ch, Mode::Math)).collect();
+    body.push(Node::Kern {
+        dimension: Measurement::Em(0.25),
+    });
+    body.push(letter('z', Mode::Math));
+    let run = Node::Font {
+        font: Some(MainItalic),
+        body: Box::new(Node::OrdGroup { body }),
+    };
+    let list = prepare(&[run], INK, MathStyle::Display).unwrap();
+    let expected = [
+        ('a', 'a', MainItalic),
+        ('𝐀', 'A', MainBold),
+        ('𝑥', 'x', MathItalic),
+        ('汉', '汉', CjkRegular),
+        ('z', 'z', MainItalic),
+    ];
+    let mut origins = Vec::new();
+    let mut glyphs = list.projected(20.);
+    for wanted in expected {
+        let Some(ProjectedMathPart::Glyph {
+            ch,
+            slot,
+            font,
+            at,
+            color,
+            ..
+        }) = glyphs.next()
+        else {
+            panic!()
+        };
+        assert_eq!((ch, slot, font), wanted);
+        assert_eq!(color, INK);
+        origins.push(at);
+    }
+    assert!(glyphs.next().is_none());
+    assert!(
+        origins
+            .windows(2)
+            .all(|w| w[0].x < w[1].x && w[0].y == w[1].y)
+    );
+    assert!((origins[4].x - origins[3].x - 25.).abs() < 1e-5);
+}
+
+#[test]
+fn fallback_runs_keep_full_cells_for_wide_characters_in_both_modes() {
+    let wide = "漢あㇷ한！🧭✓☀⭐";
+    for mode in [Mode::Math, Mode::Text] {
+        let mut nodes: Vec<_> = wide.chars().map(|ch| letter(ch, mode)).collect();
+        // A private-use glyph takes the narrow fallback cell.
+        nodes.push(letter('\u{f0000}', mode));
+        let list = prepare(&nodes, INK, MathStyle::Display).unwrap();
+        let n = wide.chars().count();
+        assert_eq!(list.items.len(), n + 1);
+        assert_eq!(list.width, n as f64 + 0.5);
+        for (i, ch) in wide.chars().enumerate() {
+            let MathDraw::Glyph {
+                font, char_code, x, ..
+            } = list.items[i]
+            else {
+                panic!()
+            };
+            assert_eq!(
+                (font, char_code, x),
+                (FontId::CjkRegular, ch as u32, i as f64)
+            );
+        }
+    }
+}
+
+#[test]
+fn an_unspecified_font_keeps_math_and_text_letters_distinct() {
+    let group = Node::Font {
+        font: None,
+        body: Box::new(Node::OrdGroup {
+            body: vec![
+                letter('x', Mode::Text),
+                Node::Space,
+                letter('x', Mode::Math),
+            ],
+        }),
+    };
+    let list = prepare(&[group], INK, MathStyle::Inline).unwrap();
+    let [
+        MathDraw::Glyph {
+            font: FontId::MainRegular,
+            ..
+        },
+        MathDraw::Glyph {
+            font: FontId::MathItalic,
+            x,
+            ..
+        },
+    ] = list.items[..]
+    else {
+        panic!("unexpected faces")
+    };
+    let text = prepare(&[letter('x', Mode::Text)], INK, MathStyle::Inline).unwrap();
+    assert!((x - text.width - 0.25).abs() < 1e-6);
+}
