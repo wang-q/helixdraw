@@ -738,4 +738,66 @@ mod tests {
             assert!(matches!(b.content,BoxContent::Glyph{font_id,..} if font_id==font));
         }
     }
+
+    #[test]
+    fn composite_relations_keep_the_mark_above_two_unbroken_rules() {
+        use helixdraw_ir::MathDraw;
+        let opts = LayoutOptions::default();
+        for (symbol, letter) in [
+            (make_corresponds_symbol(&opts), false),
+            (make_measured_by_symbol(&opts), true),
+        ] {
+            let BoxContent::Composite { children, rules } = &symbol.content else {
+                panic!()
+            };
+            let [mark] = children.as_slice() else {
+                panic!()
+            };
+            let [upper, lower] = rules.as_slice() else {
+                panic!()
+            };
+            assert_eq!(
+                (upper.x, upper.width, upper.thickness),
+                (lower.x, lower.width, lower.thickness)
+            );
+            assert!(!upper.dashed && !lower.dashed);
+            assert!(upper.y + upper.thickness < lower.y);
+            assert!(mark.baseline_y - mark.box_.height >= 0.);
+            assert!(mark.baseline_y + mark.box_.depth < upper.y);
+            assert!(lower.y + lower.thickness <= symbol.height + symbol.depth);
+            let list = crate::to_display_list(&symbol);
+            assert_eq!(list.items.len(), 3);
+            let part = list
+                .items
+                .iter()
+                .find(|v| !matches!(v, MathDraw::Line { .. }))
+                .unwrap();
+            if letter {
+                let MathDraw::Glyph {
+                    x,
+                    scale,
+                    char_code,
+                    ..
+                } = *part
+                else {
+                    panic!()
+                };
+                assert_eq!(char_code, 'm' as u32);
+                assert!(scale < 1.);
+                assert!((2. * x + mark.box_.width - symbol.width).abs() < 1e-10);
+            } else {
+                let MathDraw::Path {
+                    commands,
+                    fill: false,
+                    ..
+                } = part
+                else {
+                    panic!()
+                };
+                assert!(
+                    matches!(commands[1],PathCommand::CubicTo{y1,y2,..} if y1<0. && y2==y1)
+                );
+            }
+        }
+    }
 }
