@@ -49,6 +49,39 @@ cargo test --locked -p helixdraw --all-features --test scene
 修复缺陷时先运行能复现问题的用例，再核对受影响的目标。每个功能连同对应测试单独提交。
 一批工作结束时，按[本地核对](#本地核对)运行整个工作区的检查。
 
+### 按问题定位测试
+
+从能独立复现问题的输入开始。前端把命令转成排版节点时出错，在前端保留原文和报错位置。
+给定相同节点仍能复现，就从节点开始检查。跨包测试可以直接构造 `ir::Item`，再比较量框与写出的坐标。
+
+| 要核对的结果 | 先看哪组测试 | 继续追到哪一层 |
+| --- | --- | --- |
+| 字面的选择、缺字回退和进宽 | [字体](../crates/helixdraw-ir/tests/fonts.rs) | [锚点与墨迹](../crates/helixdraw-geometry/tests/bounds.rs) |
+| 拐点处的切线、曲线长度和箭头落点 | [路径](../crates/helixdraw-geometry/tests/paths.rs)、[箭头](../crates/helixdraw-geometry/tests/arrowheads.rs) | [曲线上的箭头和标记](../tests/arrows.rs) |
+| 下标、分式横线、行间距和换行 | [公式量度](../crates/helixdraw-typeset/tests/metrics.rs)、[文字片段](../crates/helixdraw-typeset/tests/fragment.rs) | [表格混排](../tests/table.rs)、[旋转公式的外框](../tests/drawing.rs) |
+| 渐变、图案、蒙版和裁剪 | [SVG 定义](../crates/helixdraw-render/src/svg/mod.rs)、[矢量输出](../crates/helixdraw-render/tests/vector.rs) | [两个裁剪面板和外部标签](../tests/scene.rs) |
+| 字形嵌入、整图说明和页面资源 | [SVG](../crates/helixdraw-render/tests/svg.rs)、[PDF](../crates/helixdraw-render/tests/pdf.rs) | [字形相同而原字符不同的公式](../tests/mapping.rs) |
+| 翻转、插值、透明度和终端占格 | [PNG](../crates/helixdraw-render/tests/png.rs)、[终端](../crates/helixdraw-render/tests/terminal.rs) | [散点图的矢量与位图图层](../tests/scatter.rs) |
+
+例如，怀疑字号换算影响换行时，先测排版包的量度和分行。图元定位正确但导出不同，
+再测相应写出端。以下命令在仓库根目录运行。
+
+```sh
+cargo test --locked -p helixdraw-typeset --test metrics --test fragment
+cargo test --locked -p helixdraw-render --all-features --test svg --test vector --test pdf
+cargo test --locked -p helixdraw-render --all-features --test png --test terminal
+```
+
+### 文档示例
+
+四个子包各用自己的 `README.md` 生成包首页。根包的 API 首页包含[面积示例](../examples/area.rs)。
+根包还会测试[首页](../README.md)和四篇使用说明中的 Rust 代码块。
+[位图图层与终端预览](RASTER.md)的代码需要 `png` 特性。只核对文档示例时运行以下命令。
+
+```sh
+cargo test --locked --workspace --all-features --doc
+```
+
 ## 归档与版本
 
 五个包共用 `[workspace.package].version`。根清单的 `[workspace.dependencies]` 用精确版本引用同批子包。
