@@ -2,6 +2,8 @@
 
 ## Unreleased - ReleaseDate
 
+- Keep the short vertical relation at its original size inside a font
+  selection.
 - Ignore nonprinting internal nodes when deciding whether a leading minus is
   unary.
 - Preserve the last color and alpha of linear and radial gradients when

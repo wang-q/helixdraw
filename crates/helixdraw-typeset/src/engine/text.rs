@@ -264,4 +264,36 @@ mod tests {
         );
         assert_eq!(glyphs[1].char_code, '𝐛' as u32);
     }
+
+    #[test]
+    fn a_short_mid_outline_splits_a_run_without_changing_its_height() {
+        let opts = LayoutOptions::default();
+        let middle = Node::Atom {
+            family: AtomFamily::Rel,
+            mode: Mode::Math,
+            glyph: Glyph {
+                ch: '∣',
+                variant: Variant::ShortMid,
+            },
+        };
+        let run = Node::OrdGroup {
+            body: vec![ord('a'), middle, ord('b')],
+        };
+        let result = layout_with_font(&run, FontId::MainRegular, &opts);
+        let BoxContent::HBox(parts) = result.content else {
+            panic!()
+        };
+        let [left, bar, right] = parts.as_slice() else {
+            panic!("short bar merged into the text")
+        };
+        assert!(
+            matches!(left.content, BoxContent::GlyphRun { .. })
+                && matches!(right.content, BoxContent::GlyphRun { .. })
+        );
+        assert!(matches!(
+            bar.content,
+            BoxContent::Outline { fill: true, .. }
+        ));
+        assert!((bar.height + bar.depth - 0.675).abs() < 1e-9);
+    }
 }

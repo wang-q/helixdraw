@@ -73,9 +73,6 @@ pub(super) fn layout_symbol(
 ) -> LayoutBox {
     let ch = glyph.ch;
 
-    if glyph.variant == Variant::ShortMid {
-        return make_shortmid_box(options);
-    }
     if let Some(fitted) = layout_symbol_from_render_spec(glyph, mode, options, None) {
         return fitted;
     }
@@ -166,7 +163,7 @@ pub(super) fn layout_symbol(
     }
 }
 
-/// Fit a bundled replacement glyph into another symbol's metric box.
+/// Resolve a short relation or a fitted circle before ordinary font selection.
 ///
 /// This keeps the input symbol's TeX atom class independent from presentation:
 /// U+25CB WHITE CIRCLE remains an ordinary atom, while its bundled U+25EF glyph
@@ -177,8 +174,10 @@ pub(super) fn layout_symbol_from_render_spec(
     options: &LayoutOptions,
     preferred_source_font: Option<FontId>,
 ) -> Option<LayoutBox> {
-    if glyph.variant != Variant::WhiteCircle {
-        return None;
+    match glyph.variant {
+        Variant::ShortMid => return Some(make_shortmid_box(options)),
+        Variant::WhiteCircle => {}
+        Variant::Normal | Variant::Ams => return None,
     }
     let source_codepoint = glyph.ch as u32;
     let default_source_font = FontId::MainRegular;

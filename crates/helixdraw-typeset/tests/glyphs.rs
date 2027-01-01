@@ -117,3 +117,32 @@ fn an_unspecified_font_keeps_math_and_text_letters_distinct() {
     let text = prepare(&[letter('x', Mode::Text)], INK, MathStyle::Inline).unwrap();
     assert!((x - text.width - 0.25).abs() < 1e-6);
 }
+
+#[test]
+fn selecting_a_font_does_not_turn_a_short_relation_into_a_full_height_bar() {
+    use helixdraw_typeset::node::{AtomFamily, Variant};
+    let bar = Node::Atom {
+        mode: Mode::Math,
+        family: AtomFamily::Rel,
+        glyph: Glyph {
+            ch: '∣',
+            variant: Variant::ShortMid,
+        },
+    };
+    let plain = prepare(std::slice::from_ref(&bar), INK, MathStyle::Display).unwrap();
+    for font in [Some(FontId::MainRegular), Some(FontId::MainBold)] {
+        let relation = Node::Font {
+            font,
+            body: Box::new(bar.clone()),
+        };
+        let result = prepare(&[relation], INK, MathStyle::Display).unwrap();
+        assert!(
+            matches!(result.items.as_slice(), [MathDraw::Path { fill: true, .. }]),
+            "{font:?}"
+        );
+        assert_eq!(
+            (result.width, result.height, result.depth),
+            (plain.width, plain.height, plain.depth)
+        );
+    }
+}
