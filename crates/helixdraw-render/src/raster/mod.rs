@@ -611,4 +611,71 @@ mod tests {
             );
         }
     }
+
+    const RED: Rgba = Rgba::rgb(1., 0., 0.);
+    const BLUE: Rgba = Rgba::rgb(0., 0., 1.);
+
+    fn pixels(items: &[Item]) -> Result<sk::Pixmap, String> {
+        let mut pixels = sk::Pixmap::new(64, 32).unwrap();
+        Canvas {
+            pixels: &mut pixels,
+            transform: Transform::from_row(1., 0., 0., -1., 0., 32.),
+            mask: None,
+        }
+        .draw(items, Font::builtin(), Default::default())?;
+        Ok(pixels)
+    }
+
+    fn block(min: P, max: P, fill: Paint) -> Item {
+        Item::Rect {
+            min,
+            max,
+            radius: 0.,
+            style: Style {
+                fill: Some(fill),
+                ..Default::default()
+            },
+        }
+    }
+
+    #[test]
+    fn an_isolated_group_intersects_both_clips_without_clipping_the_next_dot() {
+        let o = P::new(0., 0.);
+        let far = P::new(64., 32.);
+        let group = Item::Opacity {
+            opacity: 0.5,
+            excluded: vec![1],
+            items: vec![
+                block(o, far, Paint::Solid(RED)),
+                block(P::new(16., 0.), far, Paint::Solid(BLUE)),
+            ],
+        };
+        let clipped = Item::Clip {
+            region: Box::new(block(o, P::new(32., 32.), Paint::Solid(RED))),
+            items: vec![Item::Clip {
+                region: Box::new(block(o, P::new(64., 16.), Paint::Solid(RED))),
+                items: vec![group],
+            }],
+        };
+        let dot = |on| Item::Point {
+            pos: P::new(48.5, 24.5),
+            dot: on,
+            name: String::new(),
+            style: Style {
+                stroke: Some(if on { BLUE } else { RED }),
+                ..Default::default()
+            },
+        };
+        let pix = pixels(&[clipped, dot(true), dot(false)]).unwrap();
+        for (x, y, r, b, a) in [
+            (8, 24, 128, 0, 128),
+            (24, 24, 0, 128, 128),
+            (24, 8, 0, 0, 0),
+            (48, 24, 0, 0, 0),
+            (48, 7, 0, 255, 255),
+        ] {
+            let p = pix.pixel(x, y).unwrap();
+            assert_eq!((p.red(), p.blue(), p.alpha()), (r, b, a), "{x} {y}");
+        }
+    }
 }
