@@ -388,3 +388,48 @@ fn paired_stretchy_accents_cover_narrow_and_wide_bodies_on_both_sides() {
         }
     }
 }
+
+#[test]
+fn triple_and_quadruple_dots_project_to_separate_closed_disks_above_the_letter() {
+    use helixdraw_ir::{MathPart, PathCmd};
+    for (label, n) in [(r"\dddot", 3), (r"\ddddot", 4)] {
+        let set = draw(Node::Accent {
+            mark: '.',
+            label: label.into(),
+            is_stretchy: None,
+            is_shifty: None,
+            base: Box::new(ord('i')),
+        })
+        .typeset(20.);
+        let [
+            MathPart::Glyph { at, ch: 'i', .. },
+            MathPart::Path {
+                cmds, fill: true, ..
+            },
+        ] = set.parts.as_slice()
+        else {
+            panic!("{label}")
+        };
+        let mut dots = Vec::new();
+        for ring in cmds.split_inclusive(|c| matches!(c, PathCmd::Close)) {
+            let [
+                PathCmd::Move(right),
+                PathCmd::Cubic(_, _, top),
+                PathCmd::Cubic(_, _, left),
+                PathCmd::Cubic(_, _, bottom),
+                PathCmd::Cubic(_, _, end),
+                PathCmd::Close,
+            ] = ring
+            else {
+                panic!("open dot")
+            };
+            assert_eq!(end, right);
+            assert!(bottom.y > at.y && top.y > bottom.y);
+            assert!((right.x - left.x - (top.y - bottom.y)).abs() < 1e-5);
+            dots.push((left.x, right.x));
+        }
+        assert_eq!(dots.len(), n);
+        assert!(dots.windows(2).all(|pair| pair[0].1 < pair[1].0));
+        assert!((dots[0].0 + dots[n - 1].1 - set.metrics.width).abs() < 1e-5);
+    }
+}
