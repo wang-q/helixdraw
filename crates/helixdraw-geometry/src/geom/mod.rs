@@ -1698,3 +1698,81 @@ pub fn brace(a: P, b: P, amp: f32, aspect: f32, mirror: bool) -> (P, Vec<IrSeg>)
 
 mod construction;
 pub use construction::*;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn splitting_at_half_length_retains_the_original_tangent() {
+        let (p, a, b, q) = (
+            P::new(0., 0.),
+            P::new(0., 8.),
+            P::new(8., 8.),
+            P::new(8., 0.),
+        );
+        let d = seg_length(&Seg::Cubic {
+            p0: p,
+            c1: a,
+            c2: b,
+            p3: q,
+        }) / 2.;
+        let first = sub_cubic(p, a, b, q, d, true);
+        let last = sub_cubic(p, a, b, q, d, false);
+        let middle = P::new(4., 6.);
+        assert!(dist(first.3, middle) < 1e-4 && dist(last.0, middle) < 1e-4);
+        assert!((first.2.y - 6.).abs() < 1e-4 && (last.1.y - 6.).abs() < 1e-4);
+        assert_eq!((first.0, last.3), (p, q));
+    }
+
+    #[test]
+    fn closing_corners_compete_for_the_same_edge() {
+        let points = [
+            P::new(0., 0.),
+            P::new(10., 0.),
+            P::new(10., 4.),
+            P::new(0., 4.),
+        ];
+        let err = rounded(&points, true, &[2., 0., 0., 3.]).unwrap_err();
+        assert_eq!((err.from, err.to), (points[3], points[0]));
+        assert_eq!((err.head, err.tail, err.len, err.need), (3., 2., 4., 5.));
+        let (start, segs) = rounded(&points, false, &[9., 2., 2., 9.]).unwrap();
+        assert_eq!(start, points[0]);
+        assert_eq!(segs.last(), Some(&IrSeg::Line(points[3])));
+        assert_eq!(
+            segs.iter()
+                .filter(|s| matches!(s, IrSeg::Curve { .. }))
+                .count(),
+            2
+        );
+    }
+
+    #[test]
+    fn tangent_cuts_can_cross_segments_but_bending_stops_at_the_first_joint() {
+        let line = Seg::Line {
+            a: P::new(0., 0.),
+            b: P::new(3., 0.),
+        };
+        let arc = Seg::Arc {
+            center: P::new(3., 2.),
+            r: 2.,
+            from: -90.,
+            sweep: 90.,
+        };
+        let path = Path {
+            segs: vec![line, arc],
+            closed: false,
+        };
+        let total = length(&path);
+        let curve = seg_length(&arc);
+        assert!((curve - std::f32::consts::PI).abs() < 1e-4);
+        assert_eq!(arrow_cut_limits(&path, false, false, false), (3., curve));
+        assert_eq!(arrow_cut_limits(&path, true, false, false), (total, curve));
+        assert_eq!(arrow_cut_limits(&path, false, true, false), (3., total));
+        assert_eq!(arrow_cut_limits(&path, false, false, true), (total, total));
+        assert_eq!(curvature(&path, false), 0.);
+        assert!((curvature(&path, true) - 0.5).abs() < 1e-5);
+        assert!(slice(&path, 2., 2.).is_none());
+        assert!(slice(&path, f32::NAN, total).is_none());
+    }
+}
