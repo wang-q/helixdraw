@@ -642,4 +642,44 @@ mod tests {
         crossings(diagonal, cross, |t, u, p| hits.push((t, u, p))).unwrap();
         assert_eq!(hits, [(0.5, 0.5, P::new(0., 0.))]);
     }
+
+    #[test]
+    fn root_isolation_keeps_endpoints_and_even_multiplicity_contacts_once() {
+        let roots = isolated_roots(&[0., 0.25, 0.25, 0.5, 0.75, 1.], 1e-14, |t| {
+            t * (1. - t) * (t - 0.5).powi(2)
+        });
+        assert_eq!(roots, [0., 0.5, 1.]);
+        // Bernstein coefficients of (2t - 1)^2.
+        assert_eq!(stationary_roots(&[1., -1., 1.]), [0.5]);
+        assert!(stationary_roots(&[-1., -3., -5.]).is_empty());
+    }
+
+    #[test]
+    fn a_retracing_cubic_can_cross_the_same_circle_six_times() {
+        // Twice the third Chebyshev polynomial on [-1,1] traverses the
+        // diameter three times. Each distinct parameter is a separate visit.
+        let controls = [-2., 10., -10., 2.].map(|x| P::new(x, 0.));
+        let mut hits = vec![];
+        let d = circle_cubic(P::new(0., 0.), 1., controls, |p| hits.push(p));
+        assert!(d < 1e-6);
+        assert_eq!(hits, [-1., 1., 1., -1., -1., 1.].map(|x| P::new(x, 0.)));
+        let mut touches = vec![];
+        circle_cubic(P::new(0., 0.), 2., controls, |p| touches.push(p));
+        assert_eq!(touches, [-2., 2., -2., 2.].map(|x| P::new(x, 0.)));
+    }
+
+    #[test]
+    fn a_missed_circle_reports_the_nearest_distance_at_a_stationary_point_or_endpoint() {
+        let o = P::new(0., 0.);
+        let miss = |_| panic!("the circle is out of reach");
+        let arch = [
+            P::new(-3., 6.),
+            P::new(-1., 2.),
+            P::new(1., 2.),
+            P::new(3., 6.),
+        ];
+        assert_eq!(circle_cubic(o, 2., arch, miss), 3.);
+        assert_eq!(circle_line(o, 2., P::new(9., 4.), P::new(3., 4.), miss), 5.);
+        assert_eq!(circle_line(o, 2., P::new(3., 4.), P::new(9., 4.), miss), 5.);
+    }
 }
