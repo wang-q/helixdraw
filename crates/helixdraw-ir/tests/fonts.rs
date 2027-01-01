@@ -147,3 +147,43 @@ fn named_cuts_measure_the_advance_in_the_selected_font_file() -> Result<(), Stri
     assert!(Face::from_word("unknown").is_none());
     Ok(())
 }
+
+#[test]
+fn default_measurements_survive_reloading_a_family_from_bytes() -> Result<(), String> {
+    use font::Font;
+    let original = Font::builtin_arc();
+    assert!(font::same_faces(&original, Font::builtin()));
+    assert!(font::is_builtin(&original));
+    let restore = |file: &Font| Font::from_bytes(font::bytes(file));
+    let plain = restore(&original)?;
+    assert!(!font::is_builtin(&plain));
+    assert!(!font::same_faces(&original, &plain));
+    assert_eq!(font::family(&plain), font::family(&original));
+    assert_eq!(font::weight(&plain), font::weight(&original));
+    assert_eq!(plain.ascent(), font::ascent());
+    assert_eq!(plain.descent(), font::descent());
+    assert_eq!(plain.x_height(), font::x_height());
+    assert_eq!(plain.half(), (font::ascent() - font::descent()) / 2.);
+    let sample = "A9\u{10ffff}";
+    for ch in sample.chars() {
+        assert_eq!(plain.advance(ch), font::advance(ch));
+        assert_eq!(plain.measured(ch), font::measured(ch));
+    }
+    assert_eq!(plain.width(sample, 16.), font::text_width(sample, 16.));
+    let from_files = || -> Result<Font, String> {
+        let italic = restore(Font::builtin_italic())?;
+        assert!(font::is_italic(&italic));
+        Ok(restore(&original)?
+            .with_bold(restore(Font::builtin_bold())?)
+            .with_italic(italic))
+    };
+    let family = from_files()?;
+    assert!(font::same_faces(&family, &from_files()?));
+    assert!(!font::same_faces(&family, &plain));
+    assert!(!font::same_faces(
+        &family,
+        &family.clone().with_italic(plain)
+    ));
+    assert!(Font::from_bytes(&font::bytes(&original)[..8]).is_err());
+    Ok(())
+}
