@@ -2,6 +2,8 @@
 
 ## Unreleased - ReleaseDate
 
+- Show how to install the default and PNG-enabled crates.io releases,
+  with Git and local checkout instructions for development.
 - Verify all five published crates against the release tag and create a
   GitHub Release from the changelog on manual dispatch.
 - Document how to publish the five crates under one tag and resume an

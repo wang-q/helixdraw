@@ -11,7 +11,16 @@ TeX parser, windowing system or GPU dependency.
 
 ## Install
 
-HelixDraw requires Rust 1.97.1 or later. In your Rust project, run
+HelixDraw requires Rust 1.97.1 or later. To use a published release from
+crates.io, run the following command in your Rust project.
+
+```sh
+cargo add helixdraw
+```
+
+For PNG output and terminal previews, use `cargo add helixdraw --features png`.
+
+If the version you need is not yet on crates.io, use the development branch.
 
 ```sh
 cargo add helixdraw --git https://github.com/wang-q/helixdraw.git
@@ -86,7 +95,8 @@ The [guides](docs/README.md) include runnable examples for
 [paths and framing](docs/DRAWING.md), [text and math](docs/TYPESETTING.md),
 [vector output](docs/OUTPUT.md) and [raster layers](docs/RASTER.md).
 See [architecture](docs/ARCHITECTURE.md) for the data flow and
-[maintenance](docs/MAINTENANCE.md) for local checks and packaging.
+[maintenance](docs/MAINTENANCE.md) for local checks, packaging and
+[release recovery](docs/MAINTENANCE.md#发布与恢复).
 
 To build an offline copy of the manual and the API for all five crates, run
 `python3 tools/pages.py` from the repository root with Python 3.11 or later.
