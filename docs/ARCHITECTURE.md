@@ -42,7 +42,7 @@ HXS 语句、表达式、TeX 宏的展开和错误位置由前端处理。HelixL
 
 ## 写出
 
-下表的 `page` 是同一个 `Drawing`，模块名相对于 `helixdraw::render`。
+[写出示例](OUTPUT.md)说明文字形式、尺寸、分页和来源映射。下表的 `page` 是同一个 `Drawing`，模块名相对于 `helixdraw::render`。
 
 | 结果 | 调用 | 说明 |
 | --- | --- | --- |

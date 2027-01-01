@@ -75,6 +75,7 @@ Use `svg::to_svg_with_options` and `svg::to_html_with_options` to handle
 invalid XML text or unsupported output options as errors.
 
 [Drawing guide (中文)](docs/DRAWING.md) · [Typesetting (中文)](docs/TYPESETTING.md) ·
+[SVG, HTML and PDF (中文)](docs/OUTPUT.md) ·
 [Architecture (中文)](docs/ARCHITECTURE.md) · [Maintenance (中文)](docs/MAINTENANCE.md)
 
 ## License

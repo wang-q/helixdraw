@@ -2,8 +2,9 @@
 
 ## Unreleased - ReleaseDate
 
-- Add tested guides to [path sampling and framing](docs/DRAWING.md) and
-  [formula scaling and text placement](docs/TYPESETTING.md).
+- Add tested guides to [path sampling and framing](docs/DRAWING.md),
+  [formula scaling and text placement](docs/TYPESETTING.md), and
+  [SVG, HTML and PDF output](docs/OUTPUT.md).
 - Move drawing regressions from HelixLang into standalone tests, starting
   with built-in advances and fallback selection for user-supplied text faces.
 - Reject stale or incomplete Rust sources and tests before running the

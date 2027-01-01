@@ -5,6 +5,7 @@
 //! to [render] for output. The `png` feature enables PNG and terminal previews.
 #![forbid(unsafe_code)]
 #![cfg_attr(doctest, doc = include_str!("../README.md"))]
+#![cfg_attr(doctest, doc = include_str!("../docs/OUTPUT.md"))]
 #![cfg_attr(doctest, doc = include_str!("../docs/TYPESETTING.md"))]
 #![cfg_attr(doctest, doc = include_str!("../docs/DRAWING.md"))]
 
