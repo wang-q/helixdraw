@@ -18,7 +18,7 @@ workspace = true
 helixdraw-geometry.workspace = true
 helixdraw-ir.workspace = true
 ttf-parser.workspace = true
-pdf-writer = "0.15"
+pdf-writer = "0.16"
 # Web fonts need a static instance at the requested weight.
 subsetter = { version = "0.2", features = ["variable-fonts"] }
 flate2 = { version = "1", optional = true }
