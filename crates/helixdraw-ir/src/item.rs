@@ -587,4 +587,92 @@ mod tests {
         ));
         assert!(!path.geometry_is_finite());
     }
+
+    #[test]
+    fn marker_extrema_use_every_disk_edge_and_follow_translation() {
+        let red = Rgba::rgb(1., 0., 0.);
+        let blue = Rgba::rgb(0., 0., 1.);
+        let disks = Disks {
+            radius: 0.5,
+            radii: Some(vec![1., 6., 2.]),
+            colors: Some(vec![blue, red, blue]),
+            style: Style {
+                stroke: Some(blue),
+                ..Style::default()
+            },
+        };
+        let request = MarkerRaster {
+            scale: 2,
+            line: 5,
+            col: 7,
+        };
+        let mut batch = Markers::new(
+            vec![P::new(-4., 1.), P::new(0., 0.), P::new(3., 6.)],
+            MarkerKind::Circles(Box::new(disks)),
+            Some(request),
+        );
+        batch.translate(P::new(2., -1.));
+        let circle = |item| {
+            let Item::Circle { center, r, style } = item else {
+                panic!()
+            };
+            assert_eq!(style.stroke, Some(blue));
+            (center, r, style.fill)
+        };
+        assert_eq!(
+            batch
+                .extremes()
+                .unwrap()
+                .map(circle)
+                .map(|(p, r, _)| (p, r)),
+            [(P::new(-4., -7.), 0.), (P::new(8., 7.), 0.)]
+        );
+        assert_eq!(
+            batch.paths().nth(1).map(circle),
+            Some((P::new(2., -1.), 6., Some(crate::Paint::Solid(red))))
+        );
+        assert_eq!(batch.request().unwrap().line, 5);
+        assert_eq!(batch.raster_scale(), Some(2));
+        assert_eq!(batch.centers().len(), 3);
+        let MarkerKind::Circles(mut disks) = batch.kind().clone() else {
+            panic!()
+        };
+        disks.radii.as_mut().unwrap()[1] = f32::NAN;
+        let bad =
+            Markers::new(batch.centers().to_vec(), MarkerKind::Circles(disks), None);
+        assert!(!Item::Markers(Box::new(bad)).geometry_is_finite());
+        assert!(Item::Markers(Box::new(batch)).geometry_is_finite());
+    }
+
+    #[test]
+    fn shared_outline_extrema_combine_coordinates_from_different_markers() {
+        use crate::{MarkerOutline, OutlineCommand::*};
+        let mark = MarkerKind::Outline(Box::new(MarkerOutline {
+            cmds: vec![Move(P::new(-1., 0.)), Line(P::new(1., 0.))],
+            style: Style::default(),
+            lx: 1.,
+            ax: 0.,
+            slant: 0.,
+            ex: (0., -1.),
+            ey: (1., 0.),
+        }));
+        let mut batch = Markers::new(vec![], mark, None);
+        assert!(batch.extremes().is_none());
+        batch.centers = vec![P::new(2., 9.), P::new(5., 1.)];
+        let start = |item| {
+            let Item::Path { subpaths, .. } = item else {
+                panic!()
+            };
+            subpaths[0].start
+        };
+        assert_eq!(
+            batch.extremes().unwrap().map(start),
+            [P::new(2., 2.), P::new(5., 10.)]
+        );
+        assert_eq!(
+            batch.paths().map(start).collect::<Vec<_>>(),
+            [P::new(2., 10.), P::new(5., 2.)]
+        );
+        assert!(Item::Markers(Box::new(batch)).geometry_is_finite());
+    }
 }
