@@ -72,6 +72,25 @@ cargo test --locked -p helixdraw-render --all-features --test svg --test vector 
 cargo test --locked -p helixdraw-render --all-features --test png --test terminal
 ```
 
+### 查看未覆盖的代码
+
+本机装有 `cargo-llvm-cov` 和当前工具链的 `llvm-tools-preview` 时，可在仓库根目录查找还没执行到的行。
+
+```sh
+cargo llvm-cov --locked --workspace --all-features --show-missing-lines
+```
+
+核对清单中是否包含四个子包。只运行根包会漏掉子包自己的测试，未启用 `png` 则不会编译位图和终端写出端。
+对比两次修改时，用相同的工具链和特性，在两个版本上分别运行下面的命令，各自保存报告。
+
+```sh
+cargo llvm-cov --locked --workspace --all-features --json --summary-only --output-path target/coverage.json
+```
+
+`data[0].files` 列出各文件，`data[0].totals.lines` 给出汇总。用 `count - covered` 比较未覆盖的行数。
+`src/` 里的内联单测也计入总行数。新增单测后，可以对照具体文件的未覆盖行，检查是否执行了目标代码。行覆盖率看不出同一行中的条件是否都试过。
+这两条命令都不运行文档示例，示例按[下一节](#文档示例)单独核对。
+
 ### 文档示例
 
 四个子包各用自己的 `README.md` 生成包首页。根包的 API 首页包含[面积示例](../examples/area.rs)。
