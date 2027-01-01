@@ -34,8 +34,9 @@ fn label(text: &str, size: f32) -> Item {
 
 #[test]
 fn zero_size_needs_no_glyph() {
-    let items = [label("字", 0.)];
-    assert!(!svg::to_svg(page(&items)).contains("<text "));
+    #[cfg(feature = "png")]
+    use helixdraw_render::png::to_png;
+
     for (family, expected) in [
         (
             Face::Ui,
@@ -48,28 +49,24 @@ fn zero_size_needs_no_glyph() {
             unreachable!()
         };
         *face = family;
-        let err = pdf::to_pdf(page(std::slice::from_ref(&item))).unwrap_err();
+        let visible = page(std::slice::from_ref(&item));
+        let err = pdf::to_pdf(visible).unwrap_err();
+        #[cfg(feature = "png")]
+        assert_eq!(
+            to_png(visible, 1).unwrap_err(),
+            "PNG writer: missing glyph for 字"
+        );
         assert!(err.contains(expected) && err.contains('字'), "{err}");
         let Item::Text { size, .. } = &mut item else {
             unreachable!()
         };
         *size = 0.;
-        let bytes = pdf::to_pdf(page(&[item])).unwrap();
+        let hidden = page(std::slice::from_ref(&item));
+        assert!(!svg::to_svg(hidden).contains("<text "));
+        let bytes = pdf::to_pdf(hidden).unwrap();
         assert!(!String::from_utf8_lossy(&bytes).contains("/FontFile"));
-    }
-    #[cfg(feature = "png")]
-    {
-        use helixdraw_render::png::to_png;
-        let visible = [label("字", 12.)];
-        assert_eq!(
-            to_png(page(&items), 1).unwrap(),
-            to_png(page(&[]), 1).unwrap()
-        );
-        assert!(
-            to_png(page(&visible), 1)
-                .unwrap_err()
-                .contains("missing glyph")
-        );
+        #[cfg(feature = "png")]
+        assert_eq!(to_png(hidden, 1).unwrap(), to_png(page(&[]), 1).unwrap());
     }
 }
 
