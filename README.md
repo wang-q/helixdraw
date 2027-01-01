@@ -74,7 +74,7 @@ Enable the `png` feature on `helixdraw` or `helixdraw-render` for
 Use `svg::to_svg_with_options` and `svg::to_html_with_options` to handle
 invalid XML text or unsupported output options as errors.
 
-[Guide and architecture (中文)](docs/ARCHITECTURE.md) · [Maintenance (中文)](docs/MAINTENANCE.md)
+[Drawing guide (中文)](docs/DRAWING.md) · [Architecture (中文)](docs/ARCHITECTURE.md) · [Maintenance (中文)](docs/MAINTENANCE.md)
 
 ## License
 

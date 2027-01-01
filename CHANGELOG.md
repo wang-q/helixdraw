@@ -2,6 +2,8 @@
 
 ## Unreleased - ReleaseDate
 
+- Add a tested [drawing guide](docs/DRAWING.md) for path sampling,
+  coordinate mapping, framing and clipping.
 - Move drawing regressions from HelixLang into standalone tests, starting
   with built-in advances and fallback selection for user-supplied text faces.
 - Reject stale or incomplete Rust sources and tests before running the
