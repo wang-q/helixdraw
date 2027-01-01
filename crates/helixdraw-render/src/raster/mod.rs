@@ -553,3 +553,62 @@ fn fill_paint(fill: Paint, path: &sk::Path) -> Result<sk::Paint<'static>, String
         ..Default::default()
     })
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn explicit_subpaths_keep_their_own_moves_and_closures() {
+        let a = P::new(0., 1.);
+        let b = P::new(2., 3.);
+        let empty = Item::Path {
+            subpaths: vec![],
+            style: Style::default(),
+        };
+        assert!(path(&empty).unwrap_err().contains("empty path"));
+        let shape = Item::Path {
+            subpaths: vec![
+                Subpath::new(a, vec![Seg::Line(b)], true),
+                Subpath::new(
+                    b,
+                    vec![Seg::Curve {
+                        c1: b,
+                        c2: a,
+                        to: a,
+                    }],
+                    false,
+                ),
+            ],
+            style: Style::default(),
+        };
+        use sk::PathSegment::*;
+        let segments = path(&shape).unwrap().segments().collect::<Vec<_>>();
+        let a = sk::Point::from_xy(0., 1.);
+        let b = sk::Point::from_xy(2., 3.);
+        assert_eq!(
+            segments,
+            [MoveTo(a), LineTo(b), Close, MoveTo(b), CubicTo(b, a, a)]
+        );
+    }
+
+    #[test]
+    fn a_gradient_rejects_nonfinite_stops() {
+        let p = PathBuilder::from_circle(3., 3., 2.).unwrap();
+        let bad = Rgba::rgb(f32::NAN, 0., 0.);
+        for paint in [
+            Paint::Radial {
+                center: bad,
+                edge: Rgba::rgb(1., 1., 1.),
+            },
+            Paint::Fade(bad),
+        ] {
+            assert!(
+                fill_paint(paint, &p)
+                    .err()
+                    .unwrap()
+                    .contains("invalid gradient")
+            );
+        }
+    }
+}
