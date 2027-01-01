@@ -613,4 +613,74 @@ mod tests {
             Some(Bounds::point(p).grow(Item::DOT_RADIUS))
         );
     }
+
+    #[test]
+    fn arrow_only_paths_use_the_tip_extent_in_all_measurement_modes() {
+        use crate::ir::{Tip, TipKind};
+        let font = Font::builtin();
+        let mut style = Style {
+            arrow: Arrow::End,
+            width: 1.5,
+            ..Default::default()
+        };
+        style.heads.nend = 1;
+        style.heads.end[0] = Tip {
+            kind: TipKind::Circle,
+            length: 8.,
+            width: 6.,
+            ..Tip::head(1.)
+        };
+        // The resolved shaft has given up two pixels to this tip.
+        assert_eq!(
+            tips::shortening(&style.heads, style.arrow, style.width),
+            (0., 2.)
+        );
+        let path = Item::Line {
+            pts: vec![P::new(-50., 3.), P::new(10., 3.)],
+            closed: false,
+            style: style.clone(),
+        };
+        let heads =
+            tips::arrowheads(&geom::resolve(&path).unwrap(), &style).collect::<Vec<_>>();
+        let expected = Some(Bounds {
+            min: P::new(4., 0.),
+            max: P::new(12., 6.),
+        });
+        assert_eq!(shape_bounds(&path, font), None);
+        assert_eq!(item_bounds(&path, font), expected);
+        assert_eq!(bounds_with_arrowheads(&path, font, &heads), expected);
+        assert_eq!(checked_item_bounds(&path, font), Ok(expected));
+        let long = Item::Line {
+            pts: vec![P::new(-2e38, 0.), P::new(2e38, 0.)],
+            closed: false,
+            style,
+        };
+        assert_eq!(checked_item_bounds(&long, font), Err(NonFinite));
+    }
+
+    #[test]
+    fn mitered_and_rounded_tip_contours_include_their_pen_width() {
+        use tips::Placed::*;
+        let mut style = Style {
+            stroke: Some(crate::palette::text()),
+            width: 2.,
+            ..Default::default()
+        };
+        for (join, x) in [(Join::Miter, 26_f32.sqrt()), (Join::Round, 1.)] {
+            style.join = join;
+            let tip = tips::Arrowhead {
+                commands: vec![
+                    Move(P::new(-5., -1.)),
+                    Line(P::new(0., 0.)),
+                    Line(P::new(-5., 1.)),
+                    Close,
+                ],
+                stroke: style.outer_stroke(),
+                fill: None,
+            };
+            let b = tip_bounds(&tip).unwrap();
+            assert!((b.max.x - x).abs() < 1e-5, "{join:?} {b:?}");
+            assert!(b.min.x <= -6. && b.min.y <= -2. && b.max.y >= 2.);
+        }
+    }
 }
