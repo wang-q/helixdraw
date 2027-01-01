@@ -469,6 +469,8 @@ fn line_line(a1: P, a2: P, b1: P, b2: P) -> Option<(f64, f64, P)> {
     Some((tc, uc, P::new(x as f32, y as f32)))
 }
 
+/// Copy the segments in order, adding a closing line for a closed path
+/// whose endpoints do not already coincide within tolerance.
 pub fn segments(path: &super::Path) -> Vec<Seg> {
     let mut segs = path.segs.clone();
     if path.closed

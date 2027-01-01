@@ -20,6 +20,8 @@ fn euro_thresholds() {
 }
 
 // TikZ datavisualization's "euro about strategy".
+/// Round a positive tick interval to 1, 2, 5 or 10 times a power of ten.
+/// The cutoffs within a decade are 1.5, 3 and 7.
 pub fn nice(raw: f64) -> f64 {
     let power = 10f64.powf(raw.log10().floor());
     let m = raw / power;

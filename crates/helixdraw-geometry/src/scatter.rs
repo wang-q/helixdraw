@@ -4,6 +4,10 @@ use crate::ir::{Bounds, Disks, Item, MarkerKind, MarkerRaster, Markers, P, Style
 use crate::mark;
 use crate::{Font, bounds_of};
 
+/// Create a disk batch in input order, with optional raster sampling.
+///
+/// # Panics
+/// [`Markers::new`] requires each supplied channel to match the center count.
 pub fn circles(
     centers: Vec<P>,
     disks: Box<Disks>,
@@ -16,6 +20,7 @@ pub fn circles(
     )))
 }
 
+/// Prepare one outline along `direction` and reuse it at every center.
 pub fn outline(
     centers: Vec<P>,
     spec: &mark::Spec,
@@ -31,10 +36,12 @@ pub fn outline(
     )))
 }
 
+/// Shift the whole batch in logical pixels, preserving its sampling request.
 pub fn translate(batch: &mut Markers, delta: P) {
     batch.translate(delta)
 }
 
+/// Return the optional scale and diagnostic location for raster export.
 pub fn request(batch: &Markers) -> Option<MarkerRaster> {
     batch.request()
 }
@@ -44,10 +51,13 @@ pub fn request(batch: &Markers) -> Option<MarkerRaster> {
 pub struct ClipBounds(Option<Bounds>);
 
 impl ClipBounds {
+    /// Start with a known clipping rectangle in drawing coordinates.
     pub fn new(bounds: Bounds) -> Self {
         Self(Some(bounds))
     }
 
+    /// Intersect the envelope with the item's bounds, allowing for rounding
+    /// and a mask pixel of width `pixel`. Unmeasurable items leave it unchanged.
     pub fn within(self, item: &Item, font: &Font, pixel: f32) -> Self {
         // For a Clip the compiler measures the region, even if it has no ink.
         let Some(b) = crate::bounds::item_bounds(item, font).filter(|b| b.is_finite())
@@ -72,6 +82,8 @@ impl ClipBounds {
         Self(Some(b))
     }
 
+    /// Expand potentially visible markers in order. The caller still applies
+    /// the exact clip to the returned geometry.
     pub fn paths(self, batch: &Markers, font: &Font) -> impl Iterator<Item = Item> {
         self.visible(batch, font).map(|(i, _)| batch.at(i))
     }
@@ -122,13 +134,19 @@ impl ClipBounds {
     }
 }
 
+/// Combined pixel budget for rasterized scatter images.
 pub const MAX_PIXELS: u64 = 64 * 1024 * 1024;
 
+/// Diagnostic for exceeding the scatter image budget.
 pub const TOO_LARGE: &str = "Scatter images exceed 64 megapixels in total. Reduce the raster scale or chart size";
 
+/// Logical crop and physical image dimensions of one rasterized batch.
 pub struct Region {
+    /// Placement rectangle in drawing coordinates.
     pub bounds: Bounds,
+    /// Number of image columns after scaling.
     pub width: u32,
+    /// Number of image rows after scaling.
     pub height: u32,
 }
 

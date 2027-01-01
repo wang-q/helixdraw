@@ -41,29 +41,48 @@ pub enum Position {
 /// The outline a mark name selects.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ShapeKind {
+    /// Round mark, elliptical for unequal dimensions.
     Circle,
+    /// Box with sides parallel to the local axes.
     Square,
+    /// Diamond with two vertices on the tangent.
     Diamond,
+    /// Open segment perpendicular to the tangent.
     Bar,
+    /// Triangular head with a straight back.
     Triangle,
+    /// Arrowhead with a notched back.
     Stealth,
+    /// Four-sided head with adjustable shoulder positions.
     Kite,
+    /// Closed head with two curved flanks.
     Latex,
+    /// Open tip formed by two curves.
     To,
 }
 
 /// A validated `mark` value, before the receiving path supplies its geometry and ink.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Spec {
+    /// Location of the anchor by arc length.
     pub position: Position,
+    /// Local outline selected by [`parse_kind`].
     pub kind: ShapeKind,
+    /// Point on the outline to place at `position`.
     pub anchor: Anchor,
+    /// Point the local horizontal axis against the direction of travel.
     pub reversed: bool,
+    /// Reflect the mark across its local horizontal axis.
     pub flip: bool,
+    /// Horizontal shear per unit of local height.
     pub slant: f32,
+    /// Extent along the tangent before scaling, in logical pixels.
     pub length: Option<f32>,
+    /// Extent across the tangent before scaling, in logical pixels.
     pub width: Option<f32>,
+    /// Common multiplier for both dimensions and the inset.
     pub scale: f32,
+    /// Distance from the back to the notch or shoulders before scaling.
     pub inset: Option<f32>,
     /// Stroke width in logical pixels. Inherits the path's width when omitted.
     pub line_width: Option<f32>,
@@ -71,6 +90,7 @@ pub struct Spec {
     pub fill: Option<Option<Rgba>>,
     /// Omitted for the shape default, `Some(None)` to disable stroking.
     pub stroke: Option<Option<Rgba>>,
+    /// Optional path end to trim when placing this mark.
     pub shorten: Option<Shorten>,
 }
 
@@ -85,6 +105,7 @@ pub struct Placed {
     pub trim_end: f32,
 }
 
+/// Build a centered, unscaled mark. Unknown names return an error.
 pub fn shape(name: &str, position: Position) -> Result<Spec, String> {
     let kind = parse_kind(name)?;
     Ok(Spec {
@@ -105,6 +126,8 @@ pub fn shape(name: &str, position: Position) -> Result<Spec, String> {
     })
 }
 
+/// Parse a mark name ignoring surrounding spaces and ASCII case. Aliases
+/// include `box` for `square`, `|` for `bar` and `>` for `to`.
 pub fn parse_kind(name: &str) -> Result<ShapeKind, String> {
     let name = name.trim();
     let lower = name.to_ascii_lowercase();

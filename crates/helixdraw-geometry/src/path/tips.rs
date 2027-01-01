@@ -23,8 +23,26 @@ struct Frame {
 /// A dimension can depend on the path widths or the unscaled tip length.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Size {
-    Stroke { dim: f32, lwf: f32, outer: f32 },
-    Length { dim: f32, lf: f32, lwf: f32 },
+    /// Add a multiple of the path's stroke width to a fixed distance.
+    Stroke {
+        /// Fixed distance in logical pixels.
+        dim: f32,
+        /// Multiplier for the selected stroke width.
+        lwf: f32,
+        /// Weight of an individual line in the width calculation. On a
+        /// double stroke, 0 uses the full span and 1 uses one border.
+        outer: f32,
+    },
+    /// Combine a fixed distance, the unscaled head length and the path width.
+    Length {
+        /// Fixed distance in logical pixels.
+        dim: f32,
+        /// Multiplier for the head length. The length input is zero when
+        /// resolving the length itself, the sloping side or the separation.
+        lf: f32,
+        /// Multiplier for the full stroke width, including any double core.
+        lwf: f32,
+    },
 }
 
 impl Size {
@@ -42,30 +60,52 @@ impl Size {
 /// The options of a single head, before applying the path's stroke widths.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct TipSpec {
+    /// Base shape and source of any omitted dimensions.
     pub kind: TipKind,
+    /// Axial length before scaling.
     pub length: Option<Size>,
+    /// Transverse span when no apex angle is supplied.
     pub width: Option<Size>,
+    /// Offset of the notch or shoulders from the back.
     pub inset: Option<Size>,
+    /// Full apex angle in degrees. Takes precedence over `width`.
     pub angle: Option<f32>,
+    /// Sloping side length. With `angle` this determines both length and width.
     pub side: Option<Size>,
+    /// Stroke width of the head itself.
     pub line: Option<Size>,
+    /// Space between this head and the next one in the stack.
     pub sep: Option<Size>,
+    /// How to paint the interior of the head.
     pub fill: TipFill,
+    /// Override the ink inherited from the path.
     pub ink: Option<Rgba>,
+    /// Independent scale factors for length and width, in that order.
     pub scale: (f32, f32),
+    /// Horizontal shear per unit of local height.
     pub slant: f32,
+    /// Angular span in degrees for a curved tip.
     pub arc: Option<f32>,
+    /// Turn the head back along the path.
     pub reversed: bool,
+    /// Draw a half head for shapes supporting harpoons.
     pub harpoon: bool,
+    /// Reflect the outline across the local path axis.
     pub swap: bool,
+    /// Override whether open ends use round caps.
     pub cap: Option<bool>,
+    /// Override whether corners use round joins.
     pub join: Option<bool>,
+    /// How the head follows the tangent or curvature of the path.
     pub mode: Option<TipMode>,
 }
 
+/// Where the path stroke ends relative to a stack of arrowheads.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Stop {
+    /// Use this head's line ending, which depends on its shape.
     Tip,
+    /// Stop behind the entire stack. Only valid on the innermost head.
     Base,
 }
 
@@ -1126,8 +1166,11 @@ pub fn pen(t: &Tip, style: &Style) -> Option<f32> {
 /// One visible arrowhead in drawing coordinates, with its final paints.
 #[derive(Debug)]
 pub struct Arrowhead {
+    /// Transformed path commands in drawing order.
     pub commands: Vec<Placed>,
+    /// Resolved interior ink. `None` leaves the outline unfilled.
     pub fill: Option<Rgba>,
+    /// Resolved outline pen. `None` omits the stroke.
     pub stroke: Option<Stroke>,
 }
 

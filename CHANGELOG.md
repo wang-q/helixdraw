@@ -2,6 +2,8 @@
 
 ## Unreleased - ReleaseDate
 
+- Describe geometry units, projection order, mark placement, arrow sizes and
+  scatter bounds in the API reference.
 - Explain the coordinate frames, font choices, measurements and marker
   data used in the drawing IR.
 - Document PDF page layers, image sampling and terminal options in the API.

@@ -543,24 +543,39 @@ pub fn normal(hit: &Hit) -> (f32, f32) {
 /// One cycle is a positive and a negative half-wave. A length fixes its
 /// pitch, while a count fits the specified number of cycles to the interval.
 pub enum Pitch {
+    /// Fit this many complete cycles across the interval. Must be nonzero.
     Count(usize),
+    /// Length of one cycle in logical pixels. Any partial last cycle is omitted.
     Length(f32),
 }
 
+/// Offset profile traced along a path by [`Pattern::sample`].
 #[derive(PartialEq, Eq)]
 pub enum PatternKind {
+    /// Straight segments between alternating peaks.
     Zigzag,
+    /// Sinusoidal offsets sampled sixteen times per cycle.
     Wave,
+    /// Flat plateaus with transitions along the path normal.
     Square,
+    /// Loops with displacement along both the tangent and the normal.
     Coil,
 }
 
+/// Decoration sampled over an interval of the original path's arc length.
 pub struct Pattern {
+    /// Profile of one cycle.
     pub kind: PatternKind,
+    /// Nonempty sequence of normal displacements in logical pixels, repeated
+    /// in order across successive half cycles.
     pub amplitudes: Vec<f32>,
+    /// Number of cycles or spacing between repeats.
     pub pitch: Pitch,
+    /// Starting fraction of total path length.
     pub start: f32,
+    /// Ending fraction of total path length, before dropping any partial cycle.
     pub stop: f32,
+    /// Connect the decorated interval to the original path endpoints.
     pub connect: bool,
 }
 

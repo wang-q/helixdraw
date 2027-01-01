@@ -64,6 +64,7 @@ pub fn measure<'a>(
         .reduce(union)
 }
 
+/// Smallest axis-aligned rectangle containing both input boxes.
 pub fn union(mut a: Bounds, b: Bounds) -> Bounds {
     a.include(b.min);
     a.include(b.max);

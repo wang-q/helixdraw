@@ -11,6 +11,8 @@ pub enum Step {
     Length(f32),
 }
 
+/// Point at `radius` from the origin, with `angle` in degrees counterclockwise
+/// from the positive x axis.
 pub fn polar(angle: f32, radius: f32) -> P {
     let (sin, cos) = angle.to_radians().sin_cos();
     P::new(radius * cos, radius * sin)

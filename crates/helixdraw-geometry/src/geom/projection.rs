@@ -6,16 +6,25 @@ type Point = [f64; 3];
 /// View angles in degrees and optional perspective distances.
 #[derive(Default)]
 pub struct Camera {
+    /// Angles about `[x, y, z]` in degrees. See [`rotation`] for the order.
     pub view: Point,
+    /// Use perspective projection. The default is orthographic.
     pub perspective: bool,
+    /// Camera position on the positive z axis. Only valid in perspective mode.
+    /// When omitted, it is chosen from the rotated scene bounds.
     pub distance: Option<f64>,
+    /// Distance from the camera to its near clipping plane. In perspective
+    /// mode this must be positive and smaller than the camera distance.
     pub near: Option<f64>,
+    /// Discard closed faces whose projected signed area is zero or negative.
     pub cull: bool,
 }
 
 /// An open point sequence or a closed convex face.
 pub struct Object {
+    /// Vertices in order as `[x, y, z]` before applying the camera rotation.
     pub points: Vec<Point>,
+    /// Treat the vertices as a convex face with an implicit closing edge.
     pub closed: bool,
     /// Splitting is safe only when a new closing edge will not be stroked.
     pub split: bool,
@@ -25,10 +34,13 @@ pub struct Object {
 pub struct Fragment {
     /// Index in the original sequence, shared by fragments of the same object.
     pub source: usize,
+    /// Vertices after clipping and projection, in drawing coordinates.
     pub points: Vec<P>,
 }
 
 // Rx Ry Rz, as in CeTZ's ortho-matrix. The homogeneous row is constant.
+/// Build a rotation from `[x, y, z]` angles in degrees. Each point rotates
+/// about z first, then y, then x.
 pub fn rotation(view: Point) -> impl Fn(Point) -> Point {
     let [(a, b), (c, d), (e, f)] = view.map(|v| v.to_radians().sin_cos());
     move |[x, y, z]| {
