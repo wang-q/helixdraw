@@ -103,6 +103,7 @@ fn wires(fig: Drawing<'_>, opt: &Options, t: Transform) -> Option<Vec<(u8, Ink)>
             || style.double.is_some()
             || !matches!(style.arrow, crate::ir::Arrow::No)
             || style.width <= 0.
+            || !item.geometry_is_finite()
             || pts.len() < 2
         {
             return None;
@@ -121,9 +122,7 @@ fn wires(fig: Drawing<'_>, opt: &Options, t: Transform) -> Option<Vec<(u8, Ink)>
                     || p.x > fig.bounds.max.x
                     || p.y < fig.bounds.min.y
                     || p.y > fig.bounds.max.y
-            }) || !crate::ir::point_is_finite(a)
-                || !crate::ir::point_is_finite(b)
-                || (a.x != b.x && a.y != b.y)
+            }) || (a.x != b.x && a.y != b.y)
             {
                 return None;
             }
@@ -335,4 +334,68 @@ pub fn render(fig: Drawing<'_>, opt: &Options) -> Result<String, String> {
         out.push('\n');
     }
     Ok(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn all_eight_dot_positions_have_distinct_braille_bits() {
+        let mut pix = Pixmap::new(2, 4).unwrap();
+        for (i, bit) in [1, 8, 2, 16, 4, 32, 64, 128].into_iter().enumerate() {
+            pix.fill(tiny_skia::Color::TRANSPARENT);
+            pix.data_mut()[i * 4..i * 4 + 4].copy_from_slice(&[0, 64, 0, 64]);
+            let (c, ink) = symbol(&pix, 0, 0, false);
+            assert_eq!(u32::from(c), 0x2800 + bit);
+            assert_eq!(ink, [0, 255, 0]);
+            assert_eq!(symbol(&pix, 0, 0, true).0, '*');
+        }
+    }
+
+    #[test]
+    fn ascii_shapes_and_ink_follow_coverage_and_the_most_opaque_sample() {
+        for (indices, expected) in [
+            (&[0, 2, 4, 6][..], '|'),
+            (&[0, 1], '-'),
+            (&[0, 1, 2, 3, 4, 5, 6, 7], '#'),
+        ] {
+            let mut pix = Pixmap::new(2, 4).unwrap();
+            for &i in indices {
+                pix.data_mut()[i * 4..i * 4 + 4].copy_from_slice(&[100, 0, 0, 100]);
+            }
+            pix.data_mut()[..4].copy_from_slice(&[0, 0, 255, 255]);
+            assert_eq!(symbol(&pix, 0, 0, true), (expected, [0, 0, 255]));
+        }
+    }
+
+    #[test]
+    fn line_junctions_keep_orientation_and_fall_back_to_ascii() {
+        for (bits, unicode, ascii) in [
+            (0, ' ', ' '),
+            (1, '─', '-'),
+            (4, '│', '|'),
+            (6, '└', '+'),
+            (9, '┐', '+'),
+            (14, '├', '+'),
+            (15, '┼', '+'),
+        ] {
+            assert_eq!(junction(bits, false), unicode);
+            assert_eq!(junction(bits, true), ascii);
+        }
+    }
+
+    #[test]
+    fn the_cell_limit_is_inclusive() {
+        let mut opt = Options {
+            cols: 1024,
+            rows: 1024,
+            ..Options::default()
+        };
+        assert_eq!(dimensions(&opt), Ok((1024, 1024)));
+        opt.cols = 1025;
+        assert!(dimensions(&opt).is_err());
+        opt.cols = 0;
+        assert!(dimensions(&opt).is_err());
+    }
 }
