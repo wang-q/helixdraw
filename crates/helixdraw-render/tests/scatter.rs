@@ -167,3 +167,41 @@ fn a_raster_does_not_hide_a_nonfinite_color_from_pdf() {
     let error = pdf::to_pdf(page(&items)).expect_err("accepted NaN in second color");
     assert!(error.contains("non-finite"));
 }
+
+#[cfg(feature = "png")]
+#[test]
+fn clipped_png_disks_composite_in_input_order() {
+    let render = |items| {
+        let clip = Item::Clip {
+            region: Box::new(Item::Rect {
+                min: P::new(0., 0.),
+                max: P::new(4., 8.),
+                radius: 0.,
+                style: Style::default(),
+            }),
+            items,
+        };
+        let bytes = helixdraw_render::png::to_png(page(&[clip]), 2).unwrap();
+        tiny_skia::Pixmap::decode_png(&bytes).unwrap()
+    };
+
+    // The requested sampling rate is for vector export only.
+    for scale in [None, Some(3)] {
+        let disks = circles(
+            scale,
+            3.,
+            vec![Rgba::rgb(1., 0., 0.), Rgba::with_alpha(0., 0., 1., 0.5)],
+        );
+        let Item::Markers(batch) = &disks else {
+            unreachable!()
+        };
+        let expanded = render(batch.paths().collect());
+        let pixels = render(vec![disks]);
+        assert_eq!(pixels.data(), expanded.data());
+        let mixed = pixels.pixel(6, 8).unwrap();
+        assert_eq!(mixed.alpha(), 255);
+        assert_eq!(mixed.green(), 0);
+        assert!(mixed.red().abs_diff(127) <= 1 && mixed.blue().abs_diff(128) <= 1);
+        assert_eq!(pixels.pixel(9, 8).unwrap().alpha(), 0);
+    }
+}

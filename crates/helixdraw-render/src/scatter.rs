@@ -47,9 +47,8 @@ mod tests {
 
     use crate::ir::{Bounds, Disks, MarkerKind, P, Paint, Rgba, Style};
 
-    #[test]
-    fn vector_export_keeps_partial_disks_in_original_order() {
-        let batch = Markers::new(
+    fn series(scale: Option<u32>) -> Markers {
+        Markers::new(
             vec![P::new(20., 2.), P::new(-0.5, 2.), P::new(3., 4.)],
             MarkerKind::Circles(Box::new(Disks {
                 radius: 1.,
@@ -60,8 +59,17 @@ mod tests {
                     ..Style::default()
                 },
             })),
-            None,
-        );
+            scale.map(|scale| crate::ir::MarkerRaster {
+                scale,
+                line: 1,
+                col: 1,
+            }),
+        )
+    }
+
+    #[test]
+    fn vector_export_keeps_partial_disks_in_original_order() {
+        let batch = series(None);
         let clip = ClipBounds::new(Bounds {
             min: P::new(0., 0.),
             max: P::new(6., 6.),
@@ -82,5 +90,33 @@ mod tests {
             Batch::Image(_) => panic!("unexpected rasterization"),
         };
         assert_eq!(centers, &batch.centers()[1..]);
+    }
+
+    #[test]
+    fn explicit_raster_export_tracks_the_current_clip() {
+        let mut exporter = Scatter::default();
+        let batch = series(Some(2));
+        let clip = ClipBounds::new(Bounds::point(P::new(3., 4.)).grow(2.));
+        let export = exporter.export(&batch, Font::builtin(), clip);
+        #[cfg(not(feature = "png"))]
+        assert_eq!(
+            export.err().unwrap(),
+            "Raster scatter requires the `png` feature"
+        );
+        #[cfg(feature = "png")]
+        {
+            let Batch::Image(Some(image)) = export.unwrap() else {
+                panic!("expected a visible raster");
+            };
+            assert_eq!(image.bounds, Bounds::point(P::new(3., 4.)).grow(1.5));
+            assert_eq!((image.pixels.width(), image.pixels.height()), (6, 6));
+            assert_eq!(image.pixels.pixel(3, 3).unwrap().red(), 255);
+            let mut batch = batch;
+            batch.translate(P::new(30., 0.));
+            assert!(matches!(
+                exporter.export(&batch, Font::builtin(), clip).unwrap(),
+                Batch::Image(None)
+            ));
+        }
     }
 }
