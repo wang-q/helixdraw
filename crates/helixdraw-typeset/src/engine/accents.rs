@@ -960,4 +960,50 @@ mod tests {
         assert!((l + r - 2.).abs() < 1e-9 && (t + b + 1.25).abs() < 1e-9);
         assert!(matches!(path.last(), Some(PathCommand::Close)));
     }
+
+    #[test]
+    fn stretchy_arrows_center_short_bases_and_span_long_ones() {
+        let opts = LayoutOptions::default();
+        for text in ["i", "ABC"] {
+            let input = group(text);
+            let plain = layout_node(&input, &opts);
+            for (label, mark, below) in [
+                (r"\overrightarrow", '→', false),
+                (r"\underleftarrow", '←', true),
+            ] {
+                let result =
+                    layout_accent(label, mark, &input, true, false, below, &opts);
+                let BoxContent::Accent {
+                    base,
+                    accent,
+                    is_below,
+                    ..
+                } = result.content
+                else {
+                    panic!("expected an arrow")
+                };
+                assert_eq!(is_below, below);
+                assert_eq!(result.width, plain.width.max(0.888));
+                assert_eq!(base.width, accent.width);
+                assert_eq!(base.width, result.width);
+                if text == "i" {
+                    let BoxContent::HBox(parts) = &base.content else {
+                        panic!()
+                    };
+                    let [left, body, right] = parts.as_slice() else {
+                        panic!()
+                    };
+                    assert_eq!(left.width, right.width);
+                    assert_eq!(body.width, plain.width);
+                }
+                if below {
+                    assert_eq!(result.height, plain.height);
+                    assert!(result.depth > plain.depth);
+                } else {
+                    assert!(result.height > plain.height);
+                    assert_eq!(result.depth, plain.depth);
+                }
+            }
+        }
+    }
 }
