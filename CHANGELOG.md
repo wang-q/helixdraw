@@ -2,6 +2,7 @@
 
 ## Unreleased - ReleaseDate
 
+- Run build and documentation checks once per Dependabot pull request.
 - Link the hosted guide and Rust API from the README and show how to use
   HelixDraw directly from GitHub.
 - Check Cargo updates individually so Dependabot can read the root workspace

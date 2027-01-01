@@ -1,5 +1,10 @@
 name: Build
-on: [push, pull_request, workflow_dispatch]
+on:
+  push:
+    branches-ignore: ["dependabot/**"]
+    tags: ["**"]
+  pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
