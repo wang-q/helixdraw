@@ -1213,11 +1213,17 @@ fn eval(seg: &Seg, u: f32) -> (P, (f32, f32)) {
 ///
 /// A cubic that starts at `c1 == p0` (or ends at `c2 == p3`) has no first
 /// derivative at that end: the heading is the one of the next term, `c2 - c1`.
-/// Walking a little into the segment and looking back gives that limit, and it
-/// also answers a cusp in the middle. The chord is the last resort for a curve
-/// whose next term is zero too (`c1 == c2 == p0`); a path with no length never
-/// gets here, because [`at`] answers `None` for it.
+/// Use that term directly at an endpoint. Probing a fixed step along the
+/// curve can point almost along the chord when the next handle is short.
+/// The chord suffices if both handles collapse. Probe inside the segment
+/// only for an interior cusp or a derivative below the unit threshold.
 fn cubic_heading(p0: P, c1: P, c2: P, p3: P, u: f32, p: P) -> (f32, f32) {
+    if (u == 0. && c1 == p0) || (u == 1. && c2 == p3) {
+        return match unit(c2.x - c1.x, c2.y - c1.y) {
+            (0., 0.) => unit(p3.x - p0.x, p3.y - p0.y),
+            t => t,
+        };
+    }
     let probe = if u + CUBIC_PROBE <= 1.0 {
         u + CUBIC_PROBE
     } else {
@@ -2002,6 +2008,28 @@ mod tests {
                 assert!((x * hit.tangent.0 + y * hit.tangent.1).abs() < 1e-4);
                 assert!(x * hit.tangent.1 - y * hit.tangent.0 > 0.);
             }
+        }
+    }
+
+    #[test]
+    fn collapsed_handles_take_the_limiting_tangent_at_either_end() {
+        let a = P::new(91., 3.);
+        let b = P::new(1091., 3.);
+        for (c, dir) in [(a, (1., 0.)), (a.shifted(0., 1.), (0., 1.)), (b, (1., 0.))] {
+            let forward = Seg::Cubic {
+                p0: a,
+                c1: a,
+                c2: c,
+                p3: b,
+            };
+            let backward = Seg::Cubic {
+                p0: b,
+                c1: c,
+                c2: a,
+                p3: a,
+            };
+            assert_eq!(eval(&forward, 0.).1, dir);
+            assert_eq!(eval(&backward, 1.).1, (-dir.0, -dir.1));
         }
     }
 }

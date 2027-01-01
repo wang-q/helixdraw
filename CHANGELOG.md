@@ -2,6 +2,8 @@
 
 ## Unreleased - ReleaseDate
 
+- Align endpoint arrows with the limiting tangent when a cubic control point
+  coincides with its endpoint.
 - Preserve pattern opacity when sampling a precolored tile for a marker or
   arrow tip.
 - Align standalone SVG formula fragments with their drawing baseline when

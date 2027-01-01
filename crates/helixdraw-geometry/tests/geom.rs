@@ -695,3 +695,20 @@ fn coordinate_steps_distinguish_lengths_from_fractions() {
     assert_eq!(foot(p, q, P::new(2., 2.)), Some(P::new(4., 2.)));
     assert!(close_p(polar(90., 2.), P::new(0., 2.), TOL));
 }
+
+#[test]
+fn arrows_at_a_stationary_endpoint_follow_the_first_nonzero_handle() {
+    let a = (2., 3.);
+    let control = (2., 4.);
+    let far = (1002., 3.);
+    for (item, start) in [
+        (curve(a, a, control, far), true),
+        (curve(far, control, a, a), false),
+    ] {
+        let path = geom::resolve(&item).unwrap();
+        let ends = geom::arrow_ends(&path).unwrap();
+        let end = if start { ends.start } else { ends.end };
+        assert_eq!(end.tip, P::new(2., 3.));
+        assert_eq!(end.dir, (0., -1.));
+    }
+}
