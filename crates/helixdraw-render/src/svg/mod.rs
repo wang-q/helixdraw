@@ -2126,4 +2126,28 @@ mod tests {
             .is_err()
         );
     }
+
+    #[test]
+    fn naming_an_html_figure_preserves_both_the_title_and_the_entire_svg_body() {
+        let items = [label("A&B", Face::Ui, Cut::Plain, Anchor::West)];
+        let title = "图一 <svg> & \"caption\"";
+        let html = to_html(page(&items), title);
+        let svg = to_svg(page(&items));
+        let prefix = html.strip_suffix(&svg).unwrap().to_owned();
+        assert!(
+            prefix.contains("<title>图一 &lt;svg&gt; &amp; &quot;caption&quot;</title>")
+        );
+        let name = "x\r\ny\t<z>&\"";
+        let named = with_alt(html, name).unwrap();
+        let svg_named = with_alt(svg.clone(), name).unwrap();
+        assert_eq!(named, format!("{prefix}{svg_named}"));
+        let attrs = r#" role="img" aria-label="x&#13;&#10;y&#9;&lt;z&gt;&amp;&quot;""#;
+        assert!(svg_named.split_once('>').unwrap().0.ends_with(attrs));
+        assert_eq!(svg_named.replacen(attrs, "", 1), svg);
+        assert!(
+            to_html_with_options(page(&items), "bad\0title", Default::default())
+                .unwrap_err()
+                .contains("U+0000")
+        );
+    }
 }
