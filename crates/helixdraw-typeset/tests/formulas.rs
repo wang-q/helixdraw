@@ -282,6 +282,25 @@ fn an_overlap_preserves_the_following_origin_and_recovers_standalone_ink() {
 }
 
 #[test]
+fn braces_center_their_labels_instead_of_adding_side_scripts() {
+    for above in [true, false] {
+        let brace = Node::HorizBrace {
+            label: if above { r"\overbrace" } else { r"\underbrace" }.into(),
+            is_over: above,
+            base: Box::new(group("123")),
+        };
+        let list = draw(scripts(
+            brace,
+            above.then(|| ord('n')),
+            (!above).then(|| ord('n')),
+        ));
+        let (x, y, scale) = glyph(&list, 'n');
+        assert!((x + scale * draw(ord('n')).width / 2. - list.width / 2.).abs() < 1e-9);
+        assert_eq!(y < glyph(&list, '1').1, above);
+    }
+}
+
+#[test]
 fn size_changes_are_scoped_and_recover_the_outer_size() {
     let inner = Node::Styling {
         style: StyleStr::Scriptscript,

@@ -97,6 +97,58 @@ fn overline_and_underline_keep_the_advance_and_bracket_the_body() {
 }
 
 #[test]
+fn wide_accents_and_braces_stay_on_the_requested_side() {
+    for above in [true, false] {
+        let base = || Box::new(letters("XYZ"));
+        let accent = if above {
+            Node::Accent {
+                mark: '^',
+                label: r"\widehat".into(),
+                base: base(),
+                is_stretchy: Some(true),
+                is_shifty: None,
+            }
+        } else {
+            Node::AccentUnder {
+                mark: '~',
+                label: r"\utilde".into(),
+                base: base(),
+                is_stretchy: Some(true),
+                is_shifty: None,
+            }
+        };
+        let brace = Node::HorizBrace {
+            label: if above { r"\overbrace" } else { r"\underbrace" }.into(),
+            is_over: above,
+            base: base(),
+        };
+        for node in [accent, brace] {
+            let set = draw(node);
+            assert_eq!(positions(&set).len(), 3);
+            let Some(MathDraw::Path {
+                y,
+                commands,
+                fill: true,
+                ..
+            }) = set.items.last()
+            else {
+                panic!("missing mark")
+            };
+            for command in commands {
+                let dy = match command {
+                    MathPath::MoveTo { y, .. }
+                    | MathPath::LineTo { y, .. }
+                    | MathPath::CubicTo { y, .. }
+                    | MathPath::QuadTo { y, .. } => *y,
+                    MathPath::Close => continue,
+                };
+                assert_eq!(*y + dy < set.baseline, above);
+            }
+        }
+    }
+}
+
+#[test]
 fn negating_a_relation_and_adding_a_slash_keep_the_body_visible() {
     for (label, body) in [
         (r"\centernot", "="),

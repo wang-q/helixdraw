@@ -842,3 +842,122 @@ pub(super) fn ellipse_overlay_path(
         PathCommand::Close,
     ]
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    use crate::tests::{endpoint_bounds, group, ord};
+
+    #[test]
+    fn multi_dot_accents_fit_all_disks_even_on_a_narrow_base() {
+        let options = LayoutOptions::default();
+        for (label, count) in [(r"\dddot", 3), (r"\ddddot", 4)] {
+            let result =
+                layout_accent(label, '.', &ord('i'), false, false, false, &options);
+            let BoxContent::Accent {
+                base,
+                accent,
+                clearance,
+                ..
+            } = result.content
+            else {
+                panic!()
+            };
+            assert_eq!(base.width, accent.width);
+            assert!(clearance > base.height);
+            let BoxContent::Outline {
+                commands,
+                fill: true,
+            } = accent.content
+            else {
+                panic!()
+            };
+            assert_eq!(
+                commands
+                    .iter()
+                    .filter(|c| matches!(c, PathCommand::Close))
+                    .count(),
+                count
+            );
+            let [x0, y0, x1, y1] = endpoint_bounds(&commands);
+            assert!((accent.width - x1 - x0).abs() < 1e-9 && x0 > 0.);
+            assert_eq!((y0, y1), (-accent.height, 0.));
+        }
+    }
+
+    #[test]
+    fn vector_uses_the_skew_of_the_last_letter_in_a_group() {
+        let opts = LayoutOptions::default();
+        let skew = |shifty| {
+            let accented =
+                layout_accent(r"\vec", '→', &group("1A"), false, shifty, false, &opts);
+            let BoxContent::Accent { skew, .. } = accented.content else {
+                panic!()
+            };
+            skew
+        };
+        let expected = glyph_skew(&layout_node(&ord('A'), &opts));
+        assert!(expected > 0.);
+        assert!((skew(true) - skew(false) - expected).abs() < 1e-9);
+    }
+
+    #[test]
+    fn brackets_pad_a_short_base_and_leave_the_same_gap_on_either_side() {
+        let opts = LayoutOptions::default();
+        for (label, above) in [(r"\overbracket", true), (r"\underbracket", false)] {
+            let result = layout_horiz_brace(&ord('i'), above, label, &opts);
+            let BoxContent::Accent {
+                base,
+                accent,
+                clearance,
+                is_below,
+                under_gap_em,
+                ..
+            } = result.content
+            else {
+                panic!()
+            };
+            assert_eq!(is_below, !above);
+            assert_eq!(result.width, base.width);
+            assert_eq!(accent.width, base.width);
+            assert!(accent.width > layout_node(&ord('i'), &opts).width);
+            let gap = if above {
+                clearance - base.height
+            } else {
+                under_gap_em
+            };
+            assert!((gap - 0.1).abs() < 1e-9);
+        }
+    }
+
+    #[test]
+    fn image_and_original_swap_the_disk_and_ring_on_the_same_axis() {
+        for forward in [true, false] {
+            let pair = layout_imageof_origof(forward, &LayoutOptions::default());
+            let BoxContent::HBox(parts) = pair.content else {
+                panic!()
+            };
+            let BoxContent::Rule { thickness, raise } = parts[1].content else {
+                panic!()
+            };
+            for (i, disk) in [(0, forward), (2, !forward)] {
+                let BoxContent::Outline { fill, commands } = &parts[i].content else {
+                    panic!()
+                };
+                assert_eq!(*fill, disk);
+                let [_, top, _, bottom] = endpoint_bounds(commands);
+                assert!(((top + bottom) / 2. + raise + thickness / 2.).abs() < 1e-9);
+            }
+            assert_eq!(pair.width, parts.iter().map(|p| p.width).sum::<f64>());
+        }
+    }
+
+    #[test]
+    fn integral_overlay_is_centered_between_ascent_and_descent() {
+        let path = ellipse_overlay_path(2., 1.5, 0.25);
+        let [l, t, r, b] = endpoint_bounds(&path);
+        assert!((l + r - 2.).abs() < 1e-9 && (t + b + 1.25).abs() < 1e-9);
+        assert!(matches!(path.last(), Some(PathCommand::Close)));
+    }
+}
