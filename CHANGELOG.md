@@ -2,6 +2,8 @@
 
 ## Unreleased - ReleaseDate
 
+- Check all five archives and run their unpacked tests and standalone
+  examples before requesting credentials to publish to crates.io.
 - Publish all five crates from a version tag through GitHub Actions using
   Trusted Publishing. On retry, verify existing archives and upload only
   the missing packages. Recheck the remote tag after registry verification
