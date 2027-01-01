@@ -1558,6 +1558,64 @@ mod tests {
     }
 
     #[test]
+    fn right_arrow_dimensions_include_the_pen_at_both_ends() {
+        use TipKind::*;
+        for (kind, length, width, pen, points, factor) in [
+            (ClassicalRight, 3.3392, 7.9626, 0.8, 1.05, 1.925),
+            (CmRight, 4.5739, 11.6876, 1., 1.6, 2.2),
+        ] {
+            let tip = unit_tip(spec(kind));
+            assert!((tip.length - length).abs() < 1e-3, "{kind:?}");
+            assert!((tip.width - width).abs() < 1e-2, "{kind:?}");
+            assert_eq!(tip.line, pen);
+            assert!(tip.cap_round && tip.join_round && tip.is_open());
+            let thick = Frame {
+                width: 4.,
+                total: 4.,
+            };
+            let tip = apply(defaults(kind, thick), spec(kind), thick).unwrap();
+            assert_eq!(tip.line, pen * 4.);
+            assert!((tip.length + tip.line - (points * PT + factor * 4.)).abs() < 1e-3);
+        }
+    }
+
+    #[test]
+    fn the_implies_head_uses_both_stroke_widths() {
+        // An outer width of 9 and a core of 6 give a scale of (9 + 6) / 4.
+        for (frame, scale) in [
+            (
+                Frame {
+                    width: 1.5,
+                    total: 9.,
+                },
+                3.75,
+            ),
+            (
+                Frame {
+                    width: 4.,
+                    total: 4.,
+                },
+                1.,
+            ),
+        ] {
+            let kind = TipKind::Implies;
+            let tip = apply(defaults(kind, frame), spec(kind), frame).unwrap();
+            assert!((tip.length - 1.34 * scale).abs() < 1e-4);
+            assert!((tip.width - 5.3 * scale).abs() < 1e-4);
+            assert_eq!(tip.line, frame.width);
+            assert!(tip.cap_round && tip.join_round && tip.is_open());
+        }
+        // The measured gap on PGF manual p. 178 uses point units throughout.
+        let pen = 0.5 * (2.33075 - 1.53375);
+        let tip = implies(Frame {
+            width: pen,
+            total: 2.33075,
+        });
+        let gap = tip.tipend - 0.5 * pen;
+        assert!((gap - (179.78545 - 177.79524)).abs() < 1e-3);
+    }
+
+    #[test]
     fn dimensions_use_the_unscaled_length_and_the_selected_stroke() {
         let mut s = spec(TipKind::Stealth);
         s.length = Some(Size::Stroke {
