@@ -544,3 +544,45 @@ fn gradient_ball_has_an_upper_left_focus_and_five_ordered_stops() {
         assert!(stops.next().is_none());
     }
 }
+
+#[test]
+fn masks_skip_empty_ink_and_restart_after_nested_groups() {
+    use helixdraw_render::ir::{Fading, Side};
+    let face = |side, visible: bool| {
+        let ink = Rgba::rgb(0.5, 0., 1.);
+        let mut item = painted_box(Paint::Solid(ink));
+        let style = item.style_mut().unwrap();
+        style.fading = Some(Fading::Side { side, angle: 0. });
+        if !visible {
+            style.fill = None;
+        }
+        item
+    };
+    let mut stroked = face(Side::South, true);
+    let pen = stroked.style_mut().unwrap();
+    pen.stroke = Some(Rgba::rgb(0., 0., 0.));
+    pen.width = 3.;
+    let items = [
+        stroked,
+        Item::Opacity {
+            opacity: 0.5,
+            items: vec![face(Side::North, false), face(Side::East, true)],
+            excluded: vec![],
+        },
+        face(Side::West, true),
+    ];
+    let xml = svg::to_svg(page(&items));
+    assert_eq!(xml, svg::to_svg(page(&items)));
+    assert_eq!(xml.matches("<mask ").count(), 3);
+    for n in 0..3 {
+        assert_eq!(xml.matches(&format!(r#"id="mask{n}""#)).count(), 1);
+        assert_eq!(
+            xml.matches(&format!(r#"<g mask="url(#mask{n})">"#)).count(),
+            1
+        );
+    }
+    let (_, first) = xml.split_once(r#"<g mask="url(#mask0)">"#).unwrap();
+    let (body, _) = first.split_once("</g>").unwrap();
+    assert!(body.contains(r#"stroke-width="3""#));
+    assert!(body.contains(r##"fill="#8000ff""##));
+}

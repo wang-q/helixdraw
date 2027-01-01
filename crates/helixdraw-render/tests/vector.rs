@@ -448,6 +448,11 @@ fn both_subpaths_reach_every_fill_effect_and_the_clip() {
         );
         let (s, p) = export(&[shape]);
         assert!(s.contains("M 40 -2"), "{paint:?}");
+        assert_eq!(s.matches("<mask ").count(), usize::from(fading.is_some()));
+        if fading.is_some() {
+            // Fit one mask to the union of both triangles.
+            assert!(s.contains(r#"x1="0" y1="-7" x2="50" y2="-7""#), "{s}");
+        }
         assert!(p.lines().any(|line| line == "40 2 m"), "{paint:?}");
     }
     let region = compound(

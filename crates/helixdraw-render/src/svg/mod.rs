@@ -1628,6 +1628,32 @@ mod tests {
     const BLUE: Rgba = Rgba::with_alpha(0., 0., 1., 0.5);
 
     #[test]
+    fn masks_fit_the_direction_to_each_axis_of_the_ink_box() {
+        use crate::ir::Side::*;
+        let b = Bounds {
+            min: P::new(0., 0.),
+            max: P::new(90., 150.),
+        };
+        for (side, angle, ends) in [
+            (South, 0., r#"x1="45" y1="-150" x2="45" y2="0""#),
+            (North, 0., r#"x1="45" y1="0" x2="45" y2="-150""#),
+            (East, 0., r#"x1="0" y1="-75" x2="90" y2="-75""#),
+            (West, 0., r#"x1="90" y1="-75" x2="0" y2="-75""#),
+            (East, 90., r#"x1="45" y1="0" x2="45" y2="-150""#),
+            (
+                South,
+                45.,
+                r#"x1="13.18" y1="-128.03" x2="76.82" y2="-21.97""#,
+            ),
+        ] {
+            let (_, ramp) = masked(Fading::Side { side, angle }, b, "m", "g");
+            assert!(ramp.contains(r#"gradientUnits="userSpaceOnUse""#));
+            assert!(ramp.contains(ends), "{side:?} {angle}: {ramp}");
+            assert!(ramp.find("#ffffff").unwrap() < ramp.find("#000000").unwrap());
+        }
+    }
+
+    #[test]
     fn masks_rotate_in_drawing_space_and_cover_the_padded_ink() {
         let bounds = Bounds {
             min: P::new(-4., 2.),
@@ -1656,6 +1682,19 @@ mod tests {
                     ("0", "#000000"),
                     ("0.5", "#000000"),
                     ("0.75", "#ffffff"),
+                    ("1", "#000000"),
+                ],
+            ),
+            (
+                Fading::Circle { solid: 0.85 },
+                vec![("0", "#ffffff"), ("0.85", "#ffffff"), ("1", "#000000")],
+            ),
+            (
+                Fading::Ring { solid: 0.85 },
+                vec![
+                    ("0", "#000000"),
+                    ("0.85", "#000000"),
+                    ("0.93", "#ffffff"),
                     ("1", "#000000"),
                 ],
             ),
