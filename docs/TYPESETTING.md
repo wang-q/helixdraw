@@ -196,14 +196,42 @@ fn main() -> Result<(), String> {
 
 ## 字宽、字形和画框
 
-内置正文字体是可打印 ASCII 子集。`Font::from_bytes` 可以读入调用方的字体。
-`with_bold` 和 `with_italic` 给 `Face::Ui` 增加对应字面。粗斜体优先用附带的斜体，
-再用附带的粗体，两者都没有时用内置粗斜体。`Face::Serif` 和 `Face::Mono` 有各自的字体。
-数学字形由公式节点和数学字体决定。
+内置正文字体只包含可打印的 ASCII 字符。排中文标签时，把含这些汉字的 TrueType 或 OpenType
+文件读入 `Font::from_bytes`，在 `Options` 中选 `Face::Ui`。如果标签用粗体，还要用
+`with_bold` 指定粗体文件。只传常规字体时，`Cut::Bold` 会选内置粗体，中文仍然缺字。
 
-`Font::width` 累加字符进宽，不做字偶距调整。找不到进宽的非 ASCII 字符按 1 em 估算。
-`font.measured(ch)` 可检查该字体是否有实际进宽。估出的宽度可用于安排位置，
-写出 PDF 或文字轮廓仍需要对应字形。选择字体后，排版、[量框](DRAWING.md#量框与裁剪)和写出应使用同一份字体。
+下面用内置字体的字节模拟两份输入文件，便于直接运行。接入自己的字体时，把传给 `family`
+的两份字节换成 `std::fs::read` 读到的内容。`Font::from_bytes` 会复制字节，返回的字体可以独立使用。
+
+```rust
+use helixdraw::ir::font::{self, Cut, Face, Font};
+
+fn family(regular: &[u8], bold: &[u8]) -> Result<Font, String> {
+    Ok(Font::from_bytes(regular)?.with_bold(Font::from_bytes(bold)?))
+}
+
+fn main() -> Result<(), String> {
+    let ui = family(font::bytes(Font::builtin()), font::bytes(Font::builtin_bold()))?;
+    let bold = font::file(Face::Ui, &ui, Cut::Bold).unwrap();
+    assert!(!font::is_builtin(bold));
+    assert!("Area".chars().all(|ch| bold.measured(ch)));
+    assert_eq!(Face::Ui.width(&ui, Cut::Bold, "Area", 12.), bold.width("Area", 12.));
+
+    assert!(!bold.measured('面'));
+    assert_eq!(bold.width("面", 12.), 12.);
+    assert!(family(b"invalid", b"").is_err());
+    Ok(())
+}
+```
+
+`font::file` 给出实际选中的文件。例中的粗体来自调用方传入的字节，`is_builtin` 返回 `false`。
+`Font::width` 累加字符进宽，不做字偶距调整。缺字时 ASCII 按 0.55 em、其他字符按 1 em 估算。
+所以“面”在字号 12 时仍占 12 个逻辑像素，`measured` 返回 `false`。
+[写出 PDF 或文字轮廓](OUTPUT.md#选择-svg-的文字形式)仍需要对应字形。
+
+`with_italic` 指定斜体。粗斜体优先用附带的斜体，再用附带的粗体，两者都没有时用内置粗斜体。
+`Face::Serif` 始终使用内置衬线字体。`Face::Mono` 按每字符 0.6 em 计宽，`font::file` 返回 `None`。
+数学字形由公式节点和数学字体决定。排版、[量框](DRAWING.md#量框与裁剪)和写出应使用同一份字体。
 
 `measure().width` 用于接排下一个片段。斜体和公式的轮廓可能超出进宽，整张图用 `bounds_of` 量框。
 如果只取 `render::svg::formula_fragment`，`ascent` 给出排版时预留的名义高度，
