@@ -876,4 +876,80 @@ mod tests {
         assert_eq!(middle.lines().filter(|l| l.ends_with(" c")).count(), 4);
         assert!(s.contains("/Alt (Layers)"));
     }
+
+    #[test]
+    fn compound_clips_wrap_an_isolated_form_with_its_own_font_and_paint() {
+        use crate::ir::{Anchor, Paint, Seg, Style, Subpath, Tile};
+        let ink = Rgba::rgb(1., 0., 0.);
+        let half = Item::Opacity {
+            opacity: 0.5,
+            excluded: vec![],
+            items: vec![
+                Item::Text {
+                    pos: P::new(0., 1.),
+                    anchor: Anchor::West,
+                    text: "A".into(),
+                    size: 10.,
+                    face: Default::default(),
+                    cut: Default::default(),
+                    rotate: 0.,
+                    text_length: None,
+                    color: ink,
+                },
+                Item::Circle {
+                    center: P::new(5., 5.),
+                    r: 3.,
+                    style: Style {
+                        fill: Some(Paint::Pattern {
+                            tile: Tile::Bricks,
+                            color: ink,
+                        }),
+                        ..Default::default()
+                    },
+                },
+            ],
+        };
+        let run = |x| {
+            Subpath::new(
+                P::new(x, 0.),
+                vec![Seg::Line(P::new(x + 10., 0.)), Seg::Line(P::new(x, 10.))],
+                true,
+            )
+        };
+        let items = [Item::Clip {
+            region: Box::new(Item::Path {
+                subpaths: vec![run(0.), run(4.)],
+                style: Style {
+                    fillrule: FillRule::EvenOdd,
+                    ..Default::default()
+                },
+            }),
+            items: vec![half],
+        }];
+        let bytes = to_pdf(page(&items)).unwrap();
+        let doc = String::from_utf8_lossy(&bytes);
+        let form = doc
+            .split_once("/Subtype /Form")
+            .unwrap()
+            .1
+            .split_once("endobj")
+            .unwrap()
+            .0;
+        for field in [
+            "/Font ",
+            "/Pattern ",
+            "/Transparency",
+            "/I true",
+            "BT",
+            " Tf",
+            " scn",
+        ] {
+            assert!(form.contains(field), "{field}: {form}");
+        }
+        let (before, after) = doc.split_once("W*\nn").unwrap();
+        let clip = before.rsplit_once("stream\n").unwrap().1;
+        assert_eq!(clip.lines().filter(|l| l.ends_with(" m")).count(), 2);
+        assert!(after.contains("/Group0 Do\nQ\nQ"));
+        assert!(doc.contains("/ca 0.5") && doc.contains("/CA 0.5"));
+    }
 }
