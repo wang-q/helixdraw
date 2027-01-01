@@ -671,3 +671,71 @@ fn regular_outline_uses_the_css_normal_weight() {
         );
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn faces_round_trip_and_all_cuts_provide_printable_ascii_outlines() {
+        let font = Font::builtin();
+        for face in [Face::Ui, Face::Serif, Face::Mono] {
+            assert_eq!(Face::from_word(face.word()), Some(face));
+            for word in ["plain", "bold", "italic", "bold-italic"] {
+                let cut = Cut::from_word(word).unwrap();
+                assert_eq!(cut, Cut::new(cut.bold(), cut.italic()));
+                let outline = outline_font(face, font, cut).unwrap();
+                for ch in ' '..='~' {
+                    let id = outline
+                        .glyph_index(ch)
+                        .unwrap_or_else(|| panic!("{face:?} {cut:?} {ch}"));
+                    assert!(outline.glyph_hor_advance(id).unwrap() > 0);
+                    if ch != ' ' {
+                        assert!(
+                            outline.glyph_bounding_box(id).is_some(),
+                            "{face:?} {cut:?} {ch}"
+                        );
+                    }
+                }
+            }
+        }
+        assert_eq!(Face::from_word("unknown"), None);
+        assert_eq!(Cut::from_word("thin"), None);
+    }
+
+    #[test]
+    fn missing_characters_use_distinct_advances_and_do_not_count_as_measured() {
+        assert!(Font::from_bytes(&BUILTIN[..16]).is_err());
+        let f = Font::builtin_arc();
+        assert!(is_builtin(&f) && measured('A'));
+        assert!(!measured('中') && !f.measured('\0'));
+        assert_eq!(advance('中'), 1.);
+        assert_eq!(f.advance('\0'), 0.55);
+        assert_eq!(text_width("A中", 10.), (advance('A') + 1.) * 10.);
+        assert_eq!(
+            (ascent(), descent(), x_height()),
+            (f.ascent(), f.descent(), f.x_height())
+        );
+        let ttf = face(&f).unwrap();
+        assert_eq!(glyph_width(&ttf, GlyphId(u16::MAX), '中'), 1.);
+        assert_eq!(glyph_width(&ttf, GlyphId(u16::MAX), 'A'), 0.55);
+    }
+
+    #[test]
+    fn equality_includes_attached_cuts_and_builtin_status() {
+        let make = || Font::from_bytes(BUILTIN).unwrap();
+        let a = make();
+        let b = make();
+        assert!(same_faces(&a, &b));
+        assert!(!same_faces(&a, Font::builtin()));
+        let a = a.with_italic(Font::builtin_italic().clone());
+        assert!(!same_faces(&a, &b));
+        let b = b.with_italic(Font::builtin_italic().clone());
+        assert!(same_faces(&a, &b));
+        assert!(is_italic(Cut::BoldItalic.face(&b)));
+        assert!(family(&a).is_some());
+        let b = b.with_bold(Font::builtin_bold().clone());
+        assert!(!same_faces(&a, &b));
+        assert_eq!(weight(Cut::Bold.face(&b)), 700);
+    }
+}

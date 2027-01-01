@@ -151,3 +151,19 @@ pub use super::math_alpha::{
     font_and_metric_for_mathematical_alphanumeric, glyph_slot,
     glyph_slot as katex_ttf_glyph_char,
 };
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn ink_extents_use_the_mapped_slot_and_exclude_blank_glyphs() {
+        let f = FontId::MathItalic;
+        assert_eq!(f.to_string(), "Math-Italic");
+        let bounds = f.glyph_bounds('𝑥' as u32).unwrap();
+        assert_eq!(Some(bounds), f.glyph_bounds('x' as u32));
+        assert!(bounds[2] > bounds[0] && bounds[3] > bounds[1]);
+        assert!(FontId::MainRegular.glyph_bounds(' ' as u32).is_none());
+        assert!(FontId::CjkRegular.glyph_bounds('字' as u32).is_none());
+    }
+}

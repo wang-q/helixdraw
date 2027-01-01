@@ -71,3 +71,31 @@ pub fn glyph_slot(font_id: FontId, display_char_code: u32) -> char {
     }
     char::from_u32(display_char_code).unwrap_or('\u{fffd}')
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn mapping_is_limited_to_the_matching_face_and_letter_range() {
+        use FontId::*;
+        for (display, face, slot) in [
+            ('𝐀', MainBold, 'A'),
+            ('𝐳', MainBold, 'z'),
+            ('𝐴', MathItalic, 'A'),
+            ('𝓐', ScriptRegular, '𝓐'), // Bold script has no regular slot.
+            ('𝒜', ScriptRegular, 'A'),
+            ('𝕜', AmsRegular, 'k'),
+            ('𝟬', SansSerifBold, '0'),
+            ('𝟿', TypewriterRegular, '9'),
+        ] {
+            assert_eq!(glyph_slot(face, display as u32), slot);
+            assert_eq!(glyph_slot(MainRegular, display as u32), display);
+        }
+        assert_eq!(
+            glyph_slot(MathItalic, u32::MAX),
+            char::REPLACEMENT_CHARACTER
+        );
+        assert_eq!(font_and_metric_for_mathematical_alphanumeric(0x1d800), None);
+    }
+}
