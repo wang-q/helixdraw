@@ -116,13 +116,15 @@ fn unicode_aliases_get_one_cid_and_one_actual_text_override() {
         (&a, &b, "<0001> <D835DC65>", "/ActualText (x)"),
         (&b, &a, "<0001> <0078>", "/ActualText <FEFFD835DC65>"),
     ] {
-        let bytes = pdf::to_pdf_pages(&[page(first), page(last)]).unwrap();
-        let out = String::from_utf8_lossy(&bytes);
-        assert_eq!(out.matches("/ToUnicode").count(), 1);
-        assert_eq!(out.matches("/ActualText").count(), 1);
-        assert!(out.contains("1 beginbfchar"));
-        assert!(out.contains(mapping));
-        assert!(out.contains(original));
+        let pages = [page(last), page(first), page(last)];
+        for sequence in [&pages[1..], &pages[..]] {
+            let bytes = pdf::to_pdf_pages(sequence).unwrap();
+            let out = String::from_utf8_lossy(&bytes);
+            assert_eq!(out.matches("/ToUnicode").count(), 1);
+            assert_eq!(out.matches("/ActualText").count(), 1);
+            assert!(out.contains(&format!("1 beginbfchar\n{mapping}")));
+            assert!(out.contains(original));
+        }
     }
 }
 
@@ -387,4 +389,75 @@ fn a_missing_glyph_in_an_attached_bold_font_cannot_use_the_plain_face()
         "{error}"
     );
     Ok(())
+}
+
+/// Give A and B the same glyph using a small replacement Unicode cmap.
+fn font_with_aliased_characters() -> Font {
+    let mut bytes = helixdraw_render::ir::font::bytes(Font::builtin()).to_vec();
+    let gid = ttf_parser::Face::parse(&bytes, 0)
+        .unwrap()
+        .glyph_index('A')
+        .unwrap()
+        .0;
+    let tables = u16::from_be_bytes(bytes[4..6].try_into().unwrap()) as usize;
+    let record = (0..tables)
+        .map(|i| 12 + i * 16)
+        .find(|at| &bytes[*at..*at + 4] == b"cmap")
+        .unwrap();
+    let offset = bytes.len() as u32;
+    let mut cmap = vec![0, 0, 0, 1, 0, 3, 0, 10, 0, 0, 0, 12];
+    cmap.extend_from_slice(&12u16.to_be_bytes());
+    cmap.extend_from_slice(&0u16.to_be_bytes());
+    cmap.extend_from_slice(&40u32.to_be_bytes());
+    cmap.extend_from_slice(&0u32.to_be_bytes());
+    cmap.extend_from_slice(&2u32.to_be_bytes());
+    for ch in ['A', 'B'] {
+        cmap.extend_from_slice(&(ch as u32).to_be_bytes());
+        cmap.extend_from_slice(&(ch as u32).to_be_bytes());
+        cmap.extend_from_slice(&u32::from(gid).to_be_bytes());
+    }
+    bytes[record + 8..record + 12].copy_from_slice(&offset.to_be_bytes());
+    bytes[record + 12..record + 16].copy_from_slice(&(cmap.len() as u32).to_be_bytes());
+    bytes.extend(cmap);
+    Font::from_bytes(&bytes).unwrap()
+}
+
+#[test]
+fn aliased_text_keeps_one_cid_and_preserves_the_original_runs() {
+    let font = font_with_aliased_characters();
+    assert!(font.measured('A') && font.measured('B'));
+    for (runs, mapping, replacement) in [
+        (&["AB"][..], "0042", "AB"),
+        (&["A", "B"][..], "0042", "A"),
+        (&["A", "B", "A"][..], "0041", "B"),
+    ] {
+        let items: Vec<_> = runs
+            .iter()
+            .enumerate()
+            .map(|(index, text)| {
+                let mut item = label(text);
+                let Item::Text { pos, .. } = &mut item else {
+                    unreachable!()
+                };
+                pos.x += index as f32 * 20.;
+                item
+            })
+            .collect();
+        let bytes = pdf::to_pdf(Drawing {
+            font: &font,
+            ..page(&items)
+        })
+        .unwrap();
+        let out = String::from_utf8_lossy(&bytes);
+        assert!(
+            out.contains(&format!("1 beginbfchar\n<0001> <{mapping}>")),
+            "{runs:?}"
+        );
+        assert_eq!(out.matches("/ActualText").count(), 1);
+        assert!(
+            out.contains(&format!("/ActualText ({replacement})")),
+            "{runs:?}"
+        );
+        assert!(out.contains("BDC") && out.contains("EMC"));
+    }
 }
