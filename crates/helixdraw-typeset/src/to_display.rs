@@ -821,3 +821,109 @@ fn shift_item_x(item: &mut DisplayItem, dx: f64) {
         DisplayItem::Path { x, .. } => *x += dx,
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    use helixdraw_ir::{Rgba, font::math::FontId};
+    const INK: Rgba = Rgba::rgb(0., 0.25, 0.5);
+
+    #[test]
+    fn curve_controls_are_included_without_extreme_off_canvas_coordinates() {
+        let path = DisplayItem::Path {
+            x: 2.,
+            y: -1.,
+            fill: true,
+            color: INK,
+            commands: vec![
+                PathCommand::MoveTo { x: 0., y: 0. },
+                PathCommand::QuadTo {
+                    x1: -2.,
+                    y1: 5.,
+                    x: 1.,
+                    y: 1.,
+                },
+                PathCommand::CubicTo {
+                    x1: 3.,
+                    y1: -4.,
+                    x2: 1.,
+                    y2: 1.,
+                    x: 2.,
+                    y: 2.,
+                },
+                PathCommand::LineTo { x: 400., y: 0. },
+                PathCommand::Close,
+            ],
+        };
+        assert_eq!(compute_visual_bounds(&[path]), (0., 5., -5., 4.));
+    }
+
+    #[test]
+    fn relocating_a_composite_shifts_all_item_origins_but_not_the_local_path() {
+        let items = [
+            DisplayItem::Glyph {
+                x: 0.,
+                y: 0.,
+                scale: 0.5,
+                font: FontId::MainRegular,
+                char_code: 'g' as u32,
+                color: INK,
+            },
+            DisplayItem::Line {
+                x: 1.,
+                y: 0.,
+                width: 3.,
+                thickness: 0.5,
+                dashed: true,
+                color: INK,
+            },
+            DisplayItem::Rect {
+                x: 3.,
+                y: 2.,
+                width: 1.,
+                height: 2.,
+                color: INK,
+            },
+            DisplayItem::Path {
+                x: 0.,
+                y: -2.,
+                commands: vec![PathCommand::MoveTo { x: -1., y: -1. }],
+                fill: false,
+                color: INK,
+            },
+        ];
+        assert_eq!(compute_visual_bounds(&items), (-1., 4., -3., 4.));
+        for original in items {
+            let mut moved = original.clone();
+            let (x0, x1, y0, y1) =
+                compute_visual_bounds(std::slice::from_ref(&original));
+            shift_item_x(&mut moved, 4.);
+            shift_item_y(&mut moved, -2.);
+            assert_eq!(
+                compute_visual_bounds(std::slice::from_ref(&moved)),
+                (x0 + 4., x1 + 4., y0 - 2., y1 - 2.)
+            );
+            shift_item_x(&mut moved, -4.);
+            shift_item_y(&mut moved, 2.);
+            assert_eq!(moved, original);
+        }
+    }
+
+    #[test]
+    fn an_inkless_box_retains_its_requested_metrics() {
+        let root = LayoutBox {
+            width: 2.,
+            height: 0.75,
+            depth: 0.25,
+            content: BoxContent::Empty,
+            color: INK,
+        };
+        let list = to_display_list(&root);
+        assert!(list.items.is_empty());
+        assert_eq!(
+            (list.width, list.baseline, list.height, list.depth),
+            (2., 0.75, 0.75, 0.25)
+        );
+    }
+}

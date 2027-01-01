@@ -1,7 +1,7 @@
 //! Public layout contracts for resolved formulas, independent of any parser.
 use helixdraw_ir::{MathDraw, MathLayout, MathStyle, Rgba};
 use helixdraw_typeset::{
-    node::{FontId, Glyph, Measurement, Mode, Node},
+    node::{FontId, Glyph, Measurement, Mode, Node, Overlap, StyleStr},
     prepare,
 };
 
@@ -11,6 +11,11 @@ fn ord(ch: char) -> Node {
     Node::Ord {
         mode: Mode::Math,
         glyph: Glyph::new(ch),
+    }
+}
+fn group(s: &str) -> Node {
+    Node::OrdGroup {
+        body: s.chars().map(ord).collect(),
     }
 }
 fn draw(n: Node) -> MathLayout {
@@ -154,4 +159,116 @@ fn a_binomial_has_two_delimiters_and_no_fraction_rule() {
     };
     assert_eq!(*thickness, 0.1);
     assert!((*y + fraction.axis - fraction.height).abs() < 1e-9);
+}
+
+#[test]
+fn composite_relations_have_two_parallel_rules_under_their_mark() {
+    for (ch, alias) in [('≘', '\u{e258}'), ('≞', '\u{e25e}')] {
+        let result = draw(ord(ch));
+        assert_eq!(result.items, draw(ord(alias)).items);
+        let [
+            mark,
+            MathDraw::Line { x, y, width, .. },
+            MathDraw::Line {
+                x: r,
+                y: b,
+                width: w,
+                ..
+            },
+        ] = result.items.as_slice()
+        else {
+            panic!()
+        };
+        assert_eq!((x, width), (r, w));
+        assert!(y < b);
+        match mark {
+            MathDraw::Path {
+                y: top,
+                fill: false,
+                ..
+            } => assert!(top < y),
+            MathDraw::Glyph {
+                y: top,
+                char_code: 109,
+                ..
+            } => assert!(top < y),
+            _ => panic!("missing mark above equality"),
+        }
+    }
+    for (ch, fill) in [('⊷', true), ('⊶', false)] {
+        let result = draw(ord(ch));
+        assert!(matches!(result.items[0],MathDraw::Path{fill:f,..} if f==fill));
+        assert!(matches!(result.items[2],MathDraw::Path{fill:f,..} if f!=fill));
+    }
+}
+
+#[test]
+fn phantoms_reserve_space_without_ink_and_smash_keeps_the_ink() {
+    let body = || group("Ag");
+    let normal = draw(body());
+    let hidden = draw(Node::Phantom { body: vec![body()] });
+    let vertical = draw(Node::VPhantom {
+        body: Box::new(body()),
+    });
+    assert!(vertical.items.is_empty() && hidden.items.is_empty());
+    assert_eq!(
+        (hidden.width, hidden.height, hidden.depth),
+        (normal.width, normal.height, normal.depth)
+    );
+    assert_eq!(
+        (vertical.width, vertical.height, vertical.depth),
+        (0., normal.height, normal.depth)
+    );
+    for (h, d) in [(true, true), (true, false), (false, true)] {
+        let smashed = draw(Node::Smash {
+            body: Box::new(body()),
+            smash_height: h,
+            smash_depth: d,
+        });
+        assert_eq!(smashed.items, normal.items);
+        assert_eq!(smashed.width, normal.width);
+        assert!(
+            (smashed.height - normal.height).abs() < 1e-9
+                && (smashed.depth - normal.depth).abs() < 1e-9
+        );
+    }
+}
+
+#[test]
+fn an_overlap_preserves_the_following_origin_and_recovers_standalone_ink() {
+    let letter = draw(ord('1'));
+    for (alignment, factor) in [
+        (Overlap::Left, -1.),
+        (Overlap::Center, -0.5),
+        (Overlap::Right, 0.),
+    ] {
+        let lap = || Node::Lap {
+            alignment,
+            body: Box::new(ord('1')),
+        };
+        assert_eq!(draw(lap()).items, letter.items);
+        let pair = prepare(&[lap(), ord('2')], BLACK, MathStyle::Inline).unwrap();
+        assert_eq!(glyph(&pair, '2').0, 0.);
+        assert_eq!(glyph(&pair, '1').0, factor * letter.width);
+        assert_eq!(pair.width, letter.width);
+    }
+}
+
+#[test]
+fn size_changes_are_scoped_and_recover_the_outer_size() {
+    let inner = Node::Styling {
+        style: StyleStr::Scriptscript,
+        body: vec![
+            ord('y'),
+            Node::Styling {
+                style: StyleStr::Display,
+                body: vec![ord('z')],
+            },
+        ],
+    };
+    let list = prepare(&[ord('x'), inner, ord('t')], BLACK, MathStyle::Inline).unwrap();
+    assert_eq!(
+        ['x', 'y', 'z', 't'].map(|ch| glyph(&list, ch).2),
+        [1., 0.5, 1., 1.]
+    );
 }
