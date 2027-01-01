@@ -117,3 +117,49 @@ fn plain_and_mathematical_x_share_ink_but_keep_distinct_pdf_text() -> Result<(),
     }
     Ok(())
 }
+
+#[test]
+fn resolved_ink_moves_with_the_item_regardless_of_source_or_style_metadata()
+-> Result<(), String> {
+    let mut items = [mapping('x'), mapping('y')];
+    if let Item::Math { pos, rotate, .. } = &mut items[1] {
+        pos.y += 50.;
+        *rotate = 23.;
+    }
+    let mut previous = None;
+    for _ in 0..2 {
+        let view = page(&items);
+        let xml = svg::to_svg_with_options(view, Default::default())?;
+        assert_eq!(xml.matches("<svg").count(), 1);
+        assert_eq!(xml.matches("</svg>").count(), 1);
+        assert!(xml.matches("<path").count() >= 2);
+        assert!(!xml.contains("id=\"") && xml.contains("rotate(-23 "));
+        assert_eq!(svg::to_svg_with_fonts(view)?, xml);
+        assert_eq!(svg::to_svg_with_subsets(view)?, xml);
+        let bytes = pdf::to_pdf(view)?;
+        #[cfg(feature = "png")]
+        let pixels = helixdraw::render::png::to_png(view, 2)?;
+        for source in ["", r"\unknown", "z"] {
+            let mut changed = items.clone();
+            for item in &mut changed {
+                let Item::Math { latex, style, .. } = item else {
+                    unreachable!()
+                };
+                *latex = source.into();
+                *style = MathStyle::Inline;
+            }
+            let modified = page(&changed);
+            assert_eq!(modified.bounds, view.bounds);
+            assert_eq!(svg::to_svg_with_options(modified, Default::default())?, xml);
+            assert_eq!(pdf::to_pdf(modified)?, bytes);
+            #[cfg(feature = "png")]
+            assert_eq!(helixdraw::render::png::to_png(modified, 2)?, pixels);
+        }
+        if let Some(previous) = previous {
+            assert_ne!(xml, previous);
+        }
+        previous = Some(xml);
+        items.swap(0, 1);
+    }
+    Ok(())
+}
