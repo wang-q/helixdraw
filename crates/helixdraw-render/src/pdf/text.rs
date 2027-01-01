@@ -285,4 +285,160 @@ mod tests {
         assert_eq!(commands, ["4 Tc", "0 Tc"]);
         assert_eq!(content.matches("1 0 0 1 5 10 Tm").count(), 2);
     }
+
+    use super::super::tests::stream;
+    use crate::ir::{MathLayout, MathPath, MathStyle, font::math::FontId};
+
+    #[test]
+    fn turned_monospace_text_keeps_the_center_of_the_adjusted_run_fixed() {
+        let label = Item::Text {
+            pos: P::new(30., 20.),
+            anchor: Anchor::East,
+            text: "AB".into(),
+            size: 10.,
+            color: Rgba::rgb(0., 0., 0.),
+            face: Face::Mono,
+            cut: Cut::Plain,
+            rotate: 90.,
+            text_length: Some(16.),
+        };
+        let commands = stream(std::slice::from_ref(&label), |ctx| {
+            ctx.text(&label).unwrap()
+        });
+        // The left baseline (14, 20) turns about the line center (22, 23.35).
+        let matrix = commands
+            .lines()
+            .find_map(|l| l.strip_suffix(" Tm"))
+            .unwrap();
+        let numbers: Vec<f32> = matrix
+            .split_whitespace()
+            .map(|x| x.parse().unwrap())
+            .collect();
+        assert_eq!(numbers.len(), 6);
+        for (actual, expected) in
+            numbers.into_iter().zip([0., 1., -1., 0., 25.35, 15.35])
+        {
+            assert!((actual - expected).abs() < 1e-5, "{commands}");
+        }
+        assert!(commands.contains("4 Tc\n(AB) Tj\n0 Tc"));
+    }
+
+    fn layout(items: Vec<MathDraw>) -> MathLayout {
+        MathLayout {
+            width: 2.,
+            height: 1.,
+            depth: 0.25,
+            baseline: 1.,
+            axis: 0.25,
+            items,
+        }
+    }
+
+    #[test]
+    fn math_characters_share_a_subset_and_scale_about_their_own_baselines() {
+        let color = Rgba::rgb(0., 0., 0.);
+        let glyph = |ch: char, x, y, scale| MathDraw::Glyph {
+            x,
+            y,
+            scale,
+            font: FontId::MathItalic,
+            char_code: ch as u32,
+            color,
+        };
+        let parts = layout(vec![glyph('x', 0., 1., 1.), glyph('𝑥', 0.75, 0.5, 0.5)]);
+        let item = Item::Math {
+            pos: P::new(0., 0.),
+            anchor: Anchor::West,
+            latex: String::new(),
+            size: 12.,
+            color,
+            rotate: 0.,
+            style: MathStyle::Inline,
+            metrics: parts.metrics(12.),
+            parts: parts.clone(),
+        };
+        let output = stream(&[item], |ctx| {
+            ctx.math(P::new(2., 4.), 12., &parts).unwrap();
+            let missing = layout(vec![glyph('y', 0., 1., 1.)]);
+            assert!(
+                ctx.math(P::new(0., 0.), 12., &missing)
+                    .unwrap_err()
+                    .contains("no glyph")
+            );
+        });
+        assert!(output.contains("12 Tf\n1 0 0 1 2 4 Tm"));
+        assert!(output.contains("6 Tf\n1 0 0 1 11 10 Tm"));
+        let codes = output
+            .lines()
+            .filter(|line| line.ends_with(" Tj"))
+            .collect::<Vec<_>>();
+        assert_eq!(codes.len(), 2);
+        assert_eq!(codes[0], codes[1]);
+        assert_eq!(output.matches("/ActualText").count(), 1);
+        assert_eq!(output.matches("EMC").count(), 1);
+    }
+
+    #[test]
+    fn dashed_rules_do_not_change_solid_rule_or_rectangle_positions() {
+        let color = Rgba::rgb(0., 1., 0.);
+        let rule = |y, dashed| MathDraw::Line {
+            x: 0.25,
+            y,
+            width: 1.,
+            thickness: 0.125,
+            color,
+            dashed,
+        };
+        let parts = layout(vec![
+            rule(0.25, true),
+            rule(0.5, false),
+            MathDraw::Rect {
+                x: 0.25,
+                y: 0.75,
+                width: 1.,
+                height: 0.125,
+                color,
+            },
+        ]);
+        let output = stream(&[], |ctx| ctx.math(P::new(2., 4.), 16., &parts).unwrap());
+        assert!(output.contains("[6 6] 0 d\n6 16 m\n22 16 l\nS\nQ"));
+        assert!(output.contains("6 11 m\n22 11 l\n22 13 l\n6 13 l\nh\nf"));
+        assert!(output.contains("6 6 m\n22 6 l\n22 8 l\n6 8 l\nh\nf"));
+        assert_eq!(output.matches(" d\n").count(), 1);
+    }
+
+    #[test]
+    fn outlined_math_curves_follow_the_previous_segment_in_scaled_coordinates() {
+        use MathPath::*;
+        let parts = layout(vec![MathDraw::Path {
+            x: 0.5,
+            y: 0.,
+            fill: false,
+            color: Rgba::rgb(0., 0., 1.),
+            commands: vec![
+                MoveTo { x: 0., y: 1. },
+                LineTo { x: 0.25, y: 1. },
+                QuadTo {
+                    x1: 0.5,
+                    y1: 0.5,
+                    x: 0.75,
+                    y: 1.,
+                },
+                CubicTo {
+                    x1: 1.,
+                    y1: 1.,
+                    x2: 1.25,
+                    y2: 0.5,
+                    x: 1.5,
+                    y: 0.5,
+                },
+                Close,
+            ],
+        }]);
+        let output = stream(&[], |ctx| ctx.math(P::new(2., 4.), 12., &parts).unwrap());
+        assert!(
+            output.contains("8 4 m\n11 4 l\n13 8 15 8 17 4 c\n20 4 23 10 26 10 c\nh")
+        );
+        assert!(output.trim_end().ends_with("[] 0 d\nS"));
+    }
 }
