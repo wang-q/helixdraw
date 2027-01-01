@@ -9,8 +9,27 @@ import tempfile
 ROOT = Path(__file__).resolve().parent.parent
 
 
+def check_rust_sources(name, source, packed):
+    # A failed package build can leave stale archives with the same version.
+    def files(base):
+        return {
+            file.relative_to(base): file.read_bytes()
+            for folder in ("src", "tests")
+            for file in (base / folder).rglob("*.rs")
+        }
+
+    expected, actual = files(source), files(packed)
+    for path in sorted(expected | actual):
+        if expected.get(path) != actual.get(path):
+            raise SystemExit(
+                f"Outdated or incomplete archive for {name}: {path}. Rebuild the packages."
+            )
+
+
 def check_contents(packages):
     for name, path in packages.items():
+        source = ROOT if name == "helixdraw" else ROOT / "crates" / name
+        check_rust_sources(name, source, path)
         if (path / "LICENSE").read_bytes() != (ROOT / "LICENSE").read_bytes():
             raise SystemExit(f"Incorrect license in {name}")
         if (path / "ref").exists():

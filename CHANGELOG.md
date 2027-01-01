@@ -2,6 +2,8 @@
 
 ## Unreleased - ReleaseDate
 
+- Reject stale or incomplete Rust sources and tests before running the
+  unpacked package suites.
 - Avoid duplicate or missing intersections where a line touches a cubic curve
   between its endpoints.
 - Preserve line intersections when large finite coordinates would overflow
