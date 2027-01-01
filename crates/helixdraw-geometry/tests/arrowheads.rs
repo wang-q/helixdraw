@@ -254,3 +254,55 @@ fn resolving_each_default_tip_preserves_its_contour_and_paint() {
         assert_eq!(head.stroke.is_some(), !commands.ends_with('Z'), "{kind:?}");
     }
 }
+
+#[test]
+fn stacked_tips_use_the_final_double_stroke_and_independent_stops() {
+    use helixdraw_ir::TipKind;
+    use tips::{ArrowSpec, Size, Stop};
+    let mut stack = ArrowSpec::default();
+    let mut tip = spec(TipKind::Triangle);
+    tip.length = Some(Size::Stroke {
+        dim: 4.,
+        lwf: 1.,
+        outer: 0.,
+    });
+    tip.width = Some(Size::Length {
+        dim: 1.,
+        lf: 0.5,
+        lwf: 0.,
+    });
+    tip.sep = Some(Size::Length {
+        dim: 2.,
+        lf: 0.,
+        lwf: 0.,
+    });
+    tip.mode = Some(TipMode::Quick);
+    tips::push(&mut stack, Arrow::Both, tip, None).unwrap();
+    tip.mode = Some(TipMode::Bend);
+    tips::push(&mut stack, Arrow::End, tip, Some(Stop::Base)).unwrap();
+    let before = stack.clone();
+    assert!(tips::push(&mut stack, Arrow::Both, tip, None).is_err());
+    assert_eq!(stack, before);
+
+    for (core, length) in [(2., 10.), (6., 14.)] {
+        let style = Style {
+            width: 2.,
+            core: Some(core),
+            double: Some(palette::text()),
+            ..Default::default()
+        };
+        let (arrow, heads) = tips::resolve(&stack, &style).unwrap();
+        assert_eq!(arrow, Arrow::Both);
+        assert!(heads.cuts_quickly(Arrow::Start));
+        assert!(!heads.cuts_quickly(Arrow::End));
+        let [outer, inner] = heads.at(Arrow::End) else {
+            panic!()
+        };
+        assert_eq!(outer.mode, TipMode::Flex(1.));
+        assert_eq!(inner.mode, TipMode::Bend);
+        assert_eq!((outer.length, outer.width), (length, 1. + 0.5 * length));
+        let (start, end) = tips::shortening(&heads, arrow, style.width);
+        assert!(0. < start && start < length);
+        assert_eq!(end, 2. * (length + 2.));
+    }
+}

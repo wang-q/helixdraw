@@ -1728,4 +1728,63 @@ mod tests {
         assert_eq!(head.fill, Some(paint.at(0.5)));
         assert!(head.stroke.is_none());
     }
+
+    #[test]
+    fn stroke_stops_count_spaces_but_spaces_alone_cannot_shorten_the_shaft() {
+        let mut heads = Heads::NONE;
+        let spacer = Tip {
+            sep: 3.,
+            ..Tip::SPACE
+        };
+        let bar = Tip {
+            kind: TipKind::Bar,
+            length: 0.,
+            line: 2.,
+            sep: 1.,
+            ..Tip::head(2.)
+        };
+        heads.end[..3].copy_from_slice(&[bar, spacer, bar]);
+        heads.nend = 3;
+        heads.start[0] = spacer;
+        heads.nstart = 1;
+        heads.stop_start = 1;
+        // A bar advances one half-pen plus its gap. Its shaft stops
+        // another quarter-pen behind the center of the selected bar.
+        for (stop, cut) in [(0, 1.5), (2, 6.5), (3, 7.)] {
+            heads.stop_end = stop;
+            assert_eq!(shortening(&heads, Arrow::Both, 2.), (0., cut));
+        }
+        assert_eq!(shortening(&heads, Arrow::No, 2.), (0., 0.));
+    }
+
+    #[test]
+    fn flex_and_flex_prime_rotate_by_the_visible_and_full_lengths() {
+        let style = Style::default();
+        let seat = Seat {
+            at: P::new(2., -1.),
+            dir: (1., 0.),
+            bend: std::f32::consts::PI / 8.,
+        };
+        let mut tip = Tip {
+            kind: TipKind::Stealth,
+            length: 8.,
+            width: 4.,
+            inset: 4.,
+            ..Tip::head(1.)
+        };
+        for (mode, angle) in [
+            (TipMode::Quick, 0.),
+            (TipMode::Flex(1.), 45.),
+            (TipMode::FlexPrime(1.), 90.),
+        ] {
+            tip.mode = mode;
+            let a = f32::to_radians(angle);
+            let shape = placed(&tip, seat, &style);
+            assert_eq!(shape[0], Placed::Move(seat.at));
+            let Placed::Line(p) = shape[1] else { panic!() };
+            assert!((p.x - 2. + 8. * a.cos() + 2. * a.sin()).abs() < 1e-5);
+            assert!((p.y + 1. + 8. * a.sin() - 2. * a.cos()).abs() < 1e-5);
+            assert_eq!(shape.last(), Some(&Placed::Close));
+        }
+    }
 }
