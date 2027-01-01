@@ -1,8 +1,8 @@
 //! The same geometric and paint decisions must reach both vector formats.
 use helixdraw_render::{
     ir::{
-        Arrow, Bounds, Drawing, Fading, FillRule, Item, P, Paint, Rgba, Side, Style,
-        Tile, Tip, TipFill, TipKind, font::Font,
+        Arrow, Bounds, Cap, Dash, Drawing, Fading, FillRule, Item, Join, P, Paint, Rgba,
+        Seg, Side, Style, Subpath, Tile, Tip, TipFill, TipKind, font::Font,
     },
     pdf, svg,
 };
@@ -117,6 +117,110 @@ fn pattern_instances_keep_distinct_references_and_backgrounds() {
     assert_eq!(p.matches("/PatternType 1").count(), 5);
     assert_eq!(p.matches("/PaintType 1").count(), 5);
     assert!(p.contains("/ca 0.5"));
+}
+
+#[test]
+fn a_dashed_double_stroke_repeats_the_phase_but_fills_once() {
+    let style = Style {
+        stroke: Some(RED),
+        fill: Some(Paint::Solid(BLUE)),
+        width: 2.,
+        double: Some(BLUE),
+        core: Some(3.),
+        dash: Dash::of(&[3., 2.]),
+        dashphase: 1.,
+        cap: Cap::Rect,
+        join: Join::Bevel,
+        ..Style::default()
+    };
+    let item = Item::Line {
+        pts: vec![P::new(0., 0.), P::new(12., 16.), P::new(30., 6.)],
+        closed: true,
+        style,
+    };
+    let (s, p) = export(&[item]);
+    assert_eq!(s.matches(r##"fill="#0000ff80""##).count(), 1);
+    for attr in [
+        r#"stroke-dashoffset="1""#,
+        r#"stroke-linecap="square""#,
+        r#"stroke-linejoin="bevel""#,
+    ] {
+        assert_eq!(s.matches(attr).count(), 2);
+    }
+    assert!(s.contains(r#"stroke-width="7""#) && s.contains(r#"stroke-width="3""#));
+    assert_eq!(p.matches("[3 2] 1 d").count(), 2);
+    assert!(p.contains("7 w") && p.contains("3 w"));
+}
+
+#[test]
+fn multiple_subpaths_clip_with_the_same_hole_rule() {
+    let a = P::new(2., 2.);
+    let b = P::new(6., 6.);
+    let shape = Item::Path {
+        subpaths: vec![
+            Subpath::new(
+                a,
+                vec![Seg::Line(P::new(30., 2.)), Seg::Line(P::new(30., 30.))],
+                true,
+            ),
+            Subpath::new(
+                b,
+                vec![Seg::Curve {
+                    c1: P::new(10., 10.),
+                    c2: P::new(15., 8.),
+                    to: P::new(20., 6.),
+                }],
+                true,
+            ),
+        ],
+        style: Style {
+            fillrule: FillRule::EvenOdd,
+            ..Style::default()
+        },
+    };
+    let child = painted(Paint::Solid(RED), None);
+    let (s, p) = export(&[Item::Clip {
+        region: Box::new(shape),
+        items: vec![child],
+    }]);
+    assert!(
+        s.contains(r#"clip-rule="evenodd""#)
+            && s.split_once(" Z")
+                .unwrap()
+                .1
+                .trim_start()
+                .starts_with("M 6 -6")
+    );
+    assert!(p.contains("W*\nn"));
+    assert!(p.contains("10 10 15 8 20 6 c"));
+}
+
+#[test]
+fn thin_wedges_and_reversed_arcs_keep_radius_and_direction() {
+    let center = P::new(20., 20.);
+    let style = Style {
+        stroke: Some(RED),
+        ..Style::default()
+    };
+    let arc = Item::Arc {
+        center,
+        r: 10.,
+        from: 0.,
+        to: -270.,
+        style: style.clone(),
+    };
+    let wedge = Item::Wedge {
+        center,
+        inner: 5.,
+        outer: 5.001,
+        from: 0.,
+        to: 90.,
+        style,
+    };
+    let (s, p) = export(&[arc, wedge]);
+    assert!(s.contains("M 30 -20 A 10 10 0 1 1 20 -30"));
+    assert!(s.contains("A 5.001 5.001 0 0 0") && s.contains("A 5 5 0 0 1"));
+    assert!(p.lines().filter(|l| l.ends_with(" c")).count() >= 5);
 }
 
 #[test]

@@ -546,3 +546,43 @@ pub(super) fn bounds_of(path: &geom::Path) -> Result<Bounds, String> {
     }
     Ok(Bounds { min, max })
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn fill_bounds_follow_the_cubic_extremum_instead_of_the_control_polygon() {
+        let mut path = geom::Path {
+            segs: vec![],
+            closed: false,
+        };
+        assert!(bounds_of(&path).is_err());
+        path.segs.push(Seg::Cubic {
+            p0: P::new(0., 0.),
+            c1: P::new(0., 8.),
+            c2: P::new(10., 8.),
+            p3: P::new(10., 0.),
+        });
+        let bounds = bounds_of(&path).unwrap();
+        assert_eq!(bounds.min, P::new(0., 0.));
+        assert_eq!(bounds.max, P::new(10., 6.));
+    }
+
+    #[test]
+    fn a_reversed_arc_includes_the_crossed_cardinal_extrema() {
+        let path = geom::Path {
+            closed: false,
+            segs: vec![Seg::Arc {
+                center: P::new(3., 4.),
+                r: 2.,
+                from: 45.,
+                sweep: -270.,
+            }],
+        };
+        let bounds = bounds_of(&path).unwrap();
+        assert_eq!(bounds.min, P::new(1., 2.));
+        assert_eq!(bounds.max.x, 5.);
+        assert!((bounds.max.y - 4. - 2_f32.sqrt()).abs() < 1e-5);
+    }
+}
