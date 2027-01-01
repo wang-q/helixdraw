@@ -2,6 +2,7 @@
 
 ## Unreleased - ReleaseDate
 
+- Update the workspace lockfile to `flate2` 1.2.0 for PDF image compression.
 - Check all five archives and run their unpacked tests and standalone
   examples before requesting credentials to publish to crates.io.
 - Publish all five crates from a version tag through GitHub Actions using
