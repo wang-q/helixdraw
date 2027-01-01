@@ -9,13 +9,19 @@ import tempfile
 ROOT = Path(__file__).resolve().parent.parent
 
 
-def check_rust_sources(name, source, packed):
+def check_test_inputs(name, source, packed):
     # A failed package build can leave stale archives with the same version.
+    patterns = (
+        "README.md", "src/**/*.rs", "tests/**/*.rs", "tests/fixtures/**/*",
+        "examples/**/*.rs", "docs/**/*.md",
+    )
+
     def files(base):
         return {
             file.relative_to(base): file.read_bytes()
-            for folder in ("src", "tests")
-            for file in (base / folder).rglob("*.rs")
+            for pattern in patterns
+            for file in base.glob(pattern)
+            if file.is_file()
         }
 
     expected, actual = files(source), files(packed)
@@ -29,7 +35,7 @@ def check_rust_sources(name, source, packed):
 def check_contents(packages):
     for name, path in packages.items():
         source = ROOT if name == "helixdraw" else ROOT / "crates" / name
-        check_rust_sources(name, source, path)
+        check_test_inputs(name, source, path)
         if (path / "LICENSE").read_bytes() != (ROOT / "LICENSE").read_bytes():
             raise SystemExit(f"Incorrect license in {name}")
         if (path / "ref").exists():

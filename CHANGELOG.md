@@ -12,8 +12,8 @@
   text metrics, paths, formula layout, wrapping, font embedding, page
   resources, raster layers and terminal labels. Check host adapters and
   language-specific inputs in HelixLang.
-- Reject stale or incomplete Rust sources and tests before running the
-  unpacked package suites.
+- Check the sources, tests, examples, documentation and font fixtures for
+  stale or incomplete files before running the unpacked package suites.
 - Avoid duplicate or missing intersections where a line touches a cubic curve
   between its endpoints.
 - Preserve line intersections when large finite coordinates would overflow

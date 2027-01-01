@@ -63,8 +63,9 @@ python3 tools/check_packages.py
 ```
 
 [归档检查](../tools/check_packages.py)在临时目录解开五份 `.crate`，逐一核对许可、声明及字体文件。
-各包 `src/` 和 `tests/` 下的 Rust 文件名和内容必须与工作区一致。打包失败后，原目录可能仍有
-上一次的同版本归档，脚本会在测试前指出第一个不一致的文件。
+脚本按路径和内容比较各包 `src/`、`tests/` 和 `examples/` 中的 Rust 文件，
+以及 `README.md`、`docs/` 中的 Markdown 文件和 `tests/fixtures/` 下的全部测试素材。
+打包失败后，原目录可能仍有上一次的同版本归档，脚本会在测试前指出第一个不一致的文件。
 
 Cargo 打包时把工作区路径改为注册表版本。脚本只在解压目录中用 `[patch.crates-io]` 指回同批解开的四个子包，
 复制原有锁文件，再离线运行全特性测试。首次核对前先运行全特性测试，备齐依赖缓存。
@@ -78,6 +79,10 @@ Cargo 可能复用同一临时注册表先前解开的源码。把 `CARGO_TARGET
 [内置字体](../crates/helixdraw-ir/assets/fonts)随 `helixdraw-ir` 分发。
 顶层的 12 份正文字体子集覆盖可打印 ASCII。`math/` 中的 20 份数学字体保留原文件和许可。
 更新字体时核对字宽、轮廓、嵌入名称和许可。排版与写出端共用这份资源。
+
+写出包还随测试分发一个 [CFF 轮廓的 OpenType 字体子集](../crates/helixdraw-render/tests/fixtures/README.md)。
+它只含 `Hello` 用到的四个不同字母，供 SVG 和 PDF 测试覆盖另一种轮廓格式。
+字体的来源、改名步骤和许可保存在同一目录。它不参与正文或公式排版。
 
 重切正文子集用 [tools/make_font_subset.py](../tools/make_font_subset.py)，需要 Python 的 fontTools。
 `--list` 列出目标名、字重和来源，不下载也不写入字体。核对脚本中 Liberation Mono 和 Noto 的本机路径后，

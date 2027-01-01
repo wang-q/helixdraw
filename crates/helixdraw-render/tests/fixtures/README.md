@@ -8,8 +8,8 @@ copyright, credit and license records. The renderer uses it only in tests.
 The built-in text fonts have TrueType outlines. This fixture exercises the
 other PDF embedding path, which extracts a bare `CFF ` table from OpenType.
 SVG can embed the entire file or use its outlines. Its TrueType subset
-writer rejects this fixture. The font covers `Hello` and deliberately lacks `x` so tests can detect accidental
-fallback to a different font.
+writer rejects this fixture. The font covers `Hello` and deliberately
+lacks `x` so tests can detect accidental fallback to a different font.
 
 To reproduce the fixture, start with the original `SourceHanSansSC-Regular.otf`
 in a temporary directory and use fontTools.
