@@ -1,4 +1,5 @@
 """Build the HelixDraw manual and API reference using Rust and the Python standard library."""
+from graphlib import TopologicalSorter
 from html import escape, unescape
 from html.parser import HTMLParser
 import os
@@ -10,6 +11,8 @@ import tempfile
 import tomllib
 from urllib.parse import quote, unquote, urlsplit
 from xml.etree import ElementTree
+
+from check_features import SIBLINGS
 
 ROOT = Path(__file__).resolve().parents[1]
 with (ROOT / "Cargo.toml").open("rb") as manifest:
@@ -78,6 +81,9 @@ def check_links(site):
     count = 0
     for page, links in pages.items():
         for href in links.urls:
+            # urlsplit would treat the first Rust path component as a URL scheme.
+            if re.match(r"\w+::", href):
+                raise ValueError(f"{page.relative_to(site)}: unresolved Rust link {href}")
             url = urlsplit(href)
             if url.scheme or url.netloc:
                 continue
@@ -192,11 +198,13 @@ def build():
         for source in GUIDES:
             render_guide(source, site)
 
-        # Do not publish stale documentation from another crate or a previous build.
-        subprocess.run([
-            "cargo", "doc", "--locked", "--workspace", "--all-features", "--no-deps",
-            "--target-dir", str(stage),
-        ], cwd=ROOT, check=True, env={**os.environ, "RUSTDOCFLAGS": "-D warnings -D missing-docs"})
+        # Rustdoc links re-exports only if the other crate's pages already exist.
+        env = {**os.environ, "RUSTDOCFLAGS": "-D warnings -D missing-docs"}
+        for package in TopologicalSorter(SIBLINGS).static_order():
+            subprocess.run([
+                "cargo", "doc", "--locked", "-p", package, "--all-features", "--no-deps",
+                "--target-dir", str(stage),
+            ], cwd=ROOT, check=True, env=env)
         (stage / "doc").rename(site / "api")
         (site / "api/.lock").unlink(missing_ok=True)
         render_api_index(site)

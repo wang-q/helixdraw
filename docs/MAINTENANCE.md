@@ -172,10 +172,13 @@ python3 -m http.server 8000 --bind 127.0.0.1 --directory target/pages
 可用浏览器访问 `http://127.0.0.1:8000/`，也可直接读取 `target/pages/index.html`。
 [构建脚本](../tools/pages.py)用 rustdoc 渲染 Markdown，首页插图来自[圆面积示例](../examples/area.rs)。
 手册的 `Rust API` 链接打开五个包的索引，包名和用途来自各自的 `Cargo.toml`。点击包名可查看本地 API 和源码。
+脚本按[包的依赖关系](../tools/check_features.py)逐包运行 `cargo doc`。例如，先生成 `helixdraw-ir` 的页面，
+再生成 `helixdraw-geometry` 的页面，重导出的 `Seg` 才能链接到 `Item::Path` 的定义。
 手册正文中指向仓库文件、许可和项目目录的链接会打开 GitHub。
 
 新增手册页面时在脚本的 `GUIDES` 中登记文件名和导航文字。
-脚本检查手册和 API 中的本地文件、章节锚点、重导出跳转与源码行号范围。检查通过后才替换 `target/pages/`。
+脚本检查手册和 API 中的本地文件、章节锚点、重导出跳转与源码行号范围。
+链接中残留 `crate::Item::Path` 这类 Rust 路径时，脚本报错并保留上一次生成的 `target/pages/`。
 构建失败时检查报错中的来源页和目标，尤其是改名的小节标题。外部网站的可访问性不在检查范围内。
 
 ### GitHub Pages

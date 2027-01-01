@@ -92,6 +92,19 @@ class GuideLinks(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "impl"):
                 pages.check_links(Path(tmp))
 
+    def test_unresolved_rust_paths_are_not_external_urls(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            site = Path(tmp)
+            page = site / "index.html"
+            page.write_text('<a href="https://example.org/Item::Path">External</a>',
+                            encoding="utf-8")
+            pages.check_links(site)
+            for link in ("crate::Item::Path", "self::Font", "super::types::Item"):
+                with self.subTest(link=link):
+                    page.write_text(f'<a href="{link}">Item</a>', encoding="utf-8")
+                    with self.assertRaisesRegex(ValueError, f"index.html.*{link}"):
+                        pages.check_links(site)
+
     def test_both_ends_of_a_source_range_must_exist(self):
         with tempfile.TemporaryDirectory() as tmp:
             site = Path(tmp)

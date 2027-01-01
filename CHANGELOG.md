@@ -2,6 +2,8 @@
 
 ## Unreleased - ReleaseDate
 
+- Build API pages in dependency order and reject unresolved Rust paths in
+  links to re-exported items.
 - Run build and documentation checks once per Dependabot pull request.
 - Link the hosted guide and Rust API from the README and show how to use
   HelixDraw directly from GitHub.
