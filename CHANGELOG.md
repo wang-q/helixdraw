@@ -2,6 +2,7 @@
 
 ## Unreleased - ReleaseDate
 
+- Update `helixdraw-render` to `pdf-writer` 0.16.
 - Update the workspace lockfile to `flate2` 1.2.0 for PDF image compression
   and `unicode-width` 0.2.3 for terminal text layout.
 - Check all five archives and run their unpacked tests and standalone
