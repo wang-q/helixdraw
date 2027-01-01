@@ -371,3 +371,63 @@ impl Typesetter<'_> {
         Ok(block)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    use helixdraw_ir::font::{Cut, Face, Font};
+
+    fn mono() -> Typeface {
+        Typeface {
+            face: Face::Mono,
+            cut: Cut::Plain,
+        }
+    }
+
+    #[test]
+    fn pieces_consume_each_pending_space_once_before_measuring_the_next_box() {
+        let mut flow = Flow {
+            width: Some(40.),
+            ..Flow::default()
+        };
+        flow.push(Body::Text(mono(), "ab".into()));
+        flow.space = Some(mono());
+        flow.push(Body::Box(Block {
+            width: 8.,
+            ..Block::default()
+        }));
+        flow.push(Body::Text(mono(), "c".into()));
+        let mut measure = LineWidth::new(Font::builtin(), 10.);
+        assert_eq!(Piece::measure(&mut flow.line, &mut measure), 1);
+        assert_eq!(measure.width(), 32.);
+        assert_eq!(
+            flow.line.iter().map(|p| p.x).collect::<Vec<_>>(),
+            [0., 18., 26.]
+        );
+        assert!(flow.line[1].break_before);
+        assert!(!flow.line[2].break_before);
+    }
+
+    #[test]
+    fn punctuation_stays_attached_across_piece_boundaries_and_blank_lines_discard_spaces()
+     {
+        let mut flow = Flow {
+            width: Some(40.),
+            ..Flow::default()
+        };
+        for word in ["甲", "乙", "。", "（", "丙"] {
+            flow.push(Body::Text(mono(), word.into()));
+        }
+        assert_eq!(
+            flow.line.iter().map(|p| p.break_before).collect::<Vec<_>>(),
+            [false, true, false, true, false]
+        );
+        flow.space = Some(mono());
+        flow.end_line(2.);
+        flow.end_line(3.);
+        assert!(flow.space.is_none() && flow.line.is_empty());
+        assert_eq!(flow.lines.len(), 1);
+        assert_eq!(flow.lines[0].1, 2.);
+    }
+}

@@ -227,3 +227,146 @@ fn invalid_dimensions_and_unsupported_rules_are_rejected_before_placement() {
         assert!(typeset(&[table], options()).is_err());
     }
 }
+
+fn words(row: &helixdraw_ir::layout::MeasuredRow) -> Vec<(&str, f32, f32)> {
+    row.items
+        .iter()
+        .filter_map(|(item, _)| match item {
+            Item::Text { text, pos, .. } => Some((text.as_str(), pos.x, pos.y)),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn justification_stretches_only_wrapped_lines_and_honors_the_final_break() {
+    let opt = Options {
+        width: Some(24.),
+        align: Align::Justify,
+        ..options()
+    };
+    let row = typeset(
+        &[Part::Text("a b c"), Part::Break(0.5), Part::Text("d e")],
+        opt,
+    )
+    .unwrap()
+    .into_row();
+    assert_eq!(
+        words(&row),
+        [
+            ("a", 0., 0.),
+            ("b", 18., 0.),
+            ("c", 0., -12.),
+            ("d e", 0., -29.)
+        ]
+    );
+    for (align, start) in [(Align::Center, 9.), (Align::Right, 18.)] {
+        let row = typeset(
+            &[Part::Text("x"), Part::Paragraph, Part::Text("y")],
+            Options { align, ..opt },
+        )
+        .unwrap()
+        .into_row();
+        assert_eq!(words(&row), [("x", start, 0.), ("y", start, -12.)]);
+    }
+}
+
+#[test]
+fn nonbreaking_spaces_and_mboxes_are_indivisible_in_a_narrow_column() {
+    let opt = Options {
+        width: Some(16.),
+        ..options()
+    };
+    for part in [Part::Text("a\u{a0}b"), Part::Mbox(vec![Part::Text("a b")])] {
+        let err = typeset(&[part], opt).err().unwrap();
+        assert!(err.contains("18.00") && err.contains("16.00"), "{err}");
+    }
+    let plain = typeset(&[Part::Text(" a  b ")], opt).unwrap().into_row();
+    assert_eq!(words(&plain), [("a", 0., 0.), ("b", 0., -12.)]);
+    let box_ = typeset(
+        &[Part::Mbox(vec![Part::Text("a ")]), Part::Text("b")],
+        options(),
+    )
+    .unwrap()
+    .into_row();
+    assert_eq!(words(&box_), [("a", 0., 0.), ("b", 12., 0.)]);
+    for part in [
+        Part::Paragraph,
+        Part::Break(0.),
+        Part::List {
+            numbered: false,
+            items: vec![],
+        },
+    ] {
+        assert!(
+            typeset(&[Part::Mbox(vec![part])], options())
+                .err()
+                .unwrap()
+                .contains("text box")
+        );
+    }
+    assert!(
+        typeset(&[Part::Break(1.)], options())
+            .err()
+            .unwrap()
+            .contains("no line")
+    );
+}
+
+#[test]
+fn paragraph_baselines_and_scoped_fonts_survive_insertion_into_a_host_row() {
+    use helixdraw_typeset::fragment::FontChange;
+    for baseline in [Baseline::Top, Baseline::Center, Baseline::Bottom] {
+        let inner = [Part::Parbox {
+            baseline,
+            width: 2.,
+            body: vec![
+                Part::Styled(FontChange::Bold, vec![Part::Text("aa ")]),
+                Part::Text("bb"),
+            ],
+        }];
+        let block = typeset(&inner, options()).unwrap();
+        let m = block.measure();
+        let mut row = helixdraw_ir::layout::MeasuredRow::default();
+        block.append_to(&mut row, 8., 5., true);
+        let placed = words(&row);
+        assert_eq!(placed.len(), 2);
+        assert_eq!((placed[0].1, placed[1].1), (8., 8.));
+        assert!((placed[0].2 - placed[1].2 - 12.).abs() < 1e-5);
+        match baseline {
+            Baseline::Top => assert_eq!(placed[0].2, 5.),
+            Baseline::Bottom => assert_eq!(placed[1].2, 5.),
+            Baseline::Center => assert!((m.half - 2.5).abs() < 1e-5),
+        }
+        assert!(matches!(row.items[0].0, Item::Text { cut: Cut::Bold, .. }));
+        assert!(matches!(
+            row.items[1].0,
+            Item::Text {
+                cut: Cut::Plain,
+                text_length: Some(12.),
+                ..
+            }
+        ));
+    }
+}
+
+#[test]
+fn a_bare_formula_loses_its_native_anchor_when_placed_in_a_column() {
+    let parts = [formula(MathStyle::Inline)];
+    let bare = typeset(&parts, options()).unwrap();
+    let placed = typeset(
+        &parts,
+        Options {
+            width: Some(30.),
+            align: Align::Right,
+            ..options()
+        },
+    )
+    .unwrap();
+    assert!(bare.is_formula() && !placed.is_formula());
+    let row = placed.into_row();
+    let Item::Math { pos, .. } = row.items[0].0 else {
+        panic!()
+    };
+    assert!((pos.x + bare.measure().width - 30.).abs() < 1e-5);
+}

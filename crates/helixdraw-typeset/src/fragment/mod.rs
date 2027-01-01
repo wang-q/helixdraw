@@ -313,3 +313,87 @@ pub fn typeset(parts: &[Part<'_>], options: Options<'_>) -> Result<Block, String
     }
     Ok(block)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn emphasis_toggles_italic_and_normal_resets_both_cut_and_family() {
+        use FontChange::*;
+        let plain = Typeface {
+            face: Face::Ui,
+            cut: Cut::Plain,
+        };
+        let code = plain.changed(Family(Face::Mono), Face::Ui);
+        let bold = code.changed(Bold, Face::Ui);
+        let emphasized = bold.changed(Emphasis, Face::Ui);
+        assert_eq!(
+            (emphasized.face, emphasized.cut),
+            (Face::Mono, Cut::BoldItalic)
+        );
+        assert!(emphasized.changed(Emphasis, Face::Ui) == bold);
+        assert!(emphasized.changed(Upright, Face::Ui) == bold);
+        assert!(emphasized.changed(Medium, Face::Ui) == code.changed(Italic, Face::Ui));
+        assert!(emphasized.changed(Normal, Face::Ui) == plain);
+    }
+
+    #[test]
+    fn rebasing_preserves_the_total_height_and_the_spacing_of_the_lines() {
+        for (baseline, last, half) in [
+            (Baseline::Top, -12., -4.),
+            (Baseline::Bottom, 0., 8.),
+            (Baseline::Center, -5.5, 2.5),
+        ] {
+            let mut b = Block {
+                last_base: -12.,
+                ..Block::default()
+            };
+            b.row.extents.up = 8.;
+            b.row.extents.down = 16.;
+            b.rebase(baseline, 10.);
+            let m = b.measure();
+            assert_eq!((m.up + m.down, m.half, b.last_base), (24., half, last));
+        }
+    }
+
+    #[test]
+    fn a_stack_reserves_room_for_tall_content_before_applying_explicit_space() {
+        let mut parent = Block::default();
+        parent.row.extents.down = 10.;
+        let mut child = Block {
+            last_base: -4.,
+            width: 10.,
+            ..Block::default()
+        };
+        child.row.extents.up = 9.;
+        child.row.extents.down = 6.;
+        parent.stack(child, 3., false, 10., 2.);
+        assert_eq!(parent.last_base, -25.);
+        assert_eq!((parent.measure().width, parent.measure().down), (13., 27.));
+    }
+
+    #[test]
+    fn input_and_output_costs_have_separate_nonwrapping_limits() {
+        let mut setter = Typesetter {
+            font: Font::builtin(),
+            face: Face::Ui,
+            size: 10.,
+            color: Rgba::rgb(0., 0., 0.),
+            depth: 0,
+            input_budget: 2,
+            remaining: 1,
+            numbering: 0,
+        };
+        setter.visit(2).unwrap();
+        assert!(setter.visit(1).unwrap_err().contains("input limit"));
+        assert!(
+            setter
+                .charge(usize::MAX)
+                .unwrap_err()
+                .contains("layout limit")
+        );
+        setter.charge(1).unwrap();
+        assert!(setter.charge(1).is_err());
+    }
+}
