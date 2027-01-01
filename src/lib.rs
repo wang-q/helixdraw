@@ -10,3 +10,22 @@ pub use helixdraw_geometry as geometry;
 pub use helixdraw_ir as ir;
 pub use helixdraw_render as render;
 pub use helixdraw_typeset as typeset;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn all_four_modules_share_the_same_parsed_math_faces() {
+        for name in ["Main-Regular", "Math-Italic", "Size4-Regular"] {
+            let face = ir::font::math::font_face(name).unwrap();
+            for lookup in [
+                typeset::font_face,
+                geometry::font::math::font_face,
+                render::ir::font::math::font_face,
+            ] {
+                assert!(std::ptr::eq(face, lookup(name).unwrap()), "{name}");
+            }
+        }
+    }
+}
