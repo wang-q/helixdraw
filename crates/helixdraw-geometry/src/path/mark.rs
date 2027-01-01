@@ -428,3 +428,47 @@ pub fn place(
         trim_end,
     })
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn scaling_preserves_the_tip_proportions_and_clamps_an_explicit_inset() {
+        let mut spec = shape("Stealth", Position::Fraction(0.)).unwrap();
+        spec.length = Some(20.);
+        spec.scale = 2.;
+        assert_eq!(shape_size(&spec), (40., 30., 13.));
+        spec.inset = Some(30.);
+        spec.width = Some(3.);
+        assert_eq!(shape_size(&spec), (40., 6., 40.));
+        spec.inset = Some(-2.);
+        assert_eq!(shape_size(&spec), (40., 6., 0.));
+    }
+
+    #[test]
+    fn explicit_mark_ink_gets_opacity_once_and_inherited_ink_is_already_faded() {
+        let ink = Rgba::with_alpha(1., 0., 0., 0.25);
+        let style = Style {
+            stroke: Some(ink),
+            width: 3.,
+            ..Style::default()
+        };
+        let mut spec = shape("kite", Position::Length(0.)).unwrap();
+        let m = prepare(&spec, &style, (1., 0.), 0.5);
+        assert_eq!(m.style.fill, Some(Paint::Solid(ink)));
+        assert_eq!(m.style.stroke, None);
+        spec.fill = Some(None);
+        spec.stroke = Some(Some(ink));
+        spec.line_width = Some(2.);
+        let m = prepare(&spec, &style, (1., 0.), 0.5);
+        assert_eq!(m.style.fill, None);
+        assert_eq!(m.style.stroke.unwrap().a, 0.125);
+        assert_eq!(m.style.width, 2.);
+        spec.stroke = Some(None);
+        spec.fill = Some(Some(ink));
+        let m = prepare(&spec, &style, (1., 0.), 0.5);
+        assert_eq!(m.style.stroke, None);
+        assert_eq!(m.style.fill, Some(Paint::Solid(Rgba { a: 0.125, ..ink })));
+    }
+}

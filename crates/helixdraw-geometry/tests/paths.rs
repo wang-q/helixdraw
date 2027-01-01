@@ -1,8 +1,20 @@
 //! Construct, decorate and measure paths through the public geometry API.
 use helixdraw_geometry::{
-    Bounds, P, Seg, Subpath,
+    Bounds, Font, P, Seg, Subpath, bounds_of,
     geom::{self, meet},
+    ir::{Item, Style},
+    mark::{self, Anchor, Position, Shorten},
 };
+
+fn line(len: f32) -> geom::Path {
+    geom::Path {
+        segs: vec![geom::Seg::Line {
+            a: P::new(0., 0.),
+            b: P::new(len, 0.),
+        }],
+        closed: false,
+    }
+}
 
 #[test]
 fn three_knots_constrain_the_arc_and_the_interpolating_curve() {
@@ -69,6 +81,91 @@ fn project_a_star_and_its_frame_onto_a_page() {
     )
     .unwrap();
     assert_eq!(paths.segs, [Seg::Line(plane.start)]);
+}
+
+#[test]
+fn reversed_start_and_forward_end_marks_leave_a_measurable_shaft() {
+    let path = line(60.);
+    let mut first = mark::shape("triangle", Position::Length(0.)).unwrap();
+    first.reversed = true;
+    first.anchor = Anchor::Tip;
+    first.shorten = Some(Shorten::Start);
+    let mut last = mark::shape("stealth", Position::Fraction(1.)).unwrap();
+    last.anchor = Anchor::Tip;
+    last.shorten = Some(Shorten::End);
+    let placed = mark::place(&path, &Style::default(), &[first, last], 1.).unwrap();
+    assert_eq!((placed.trim_start, placed.trim_end), (10., 10.));
+    let shaft = geom::slice(&path, placed.trim_start, 60. - placed.trim_end).unwrap();
+    assert_eq!(geom::length(&shaft), 40.);
+    let b = bounds_of(&placed.items, Font::builtin()).unwrap();
+    assert_eq!((b.min.x, b.max.x), (0., 60.));
+}
+
+#[test]
+fn every_mark_uses_one_subpath_and_only_open_marks_inherit_a_stroke() {
+    let style = Style {
+        stroke: Some(helixdraw_geometry::palette::text()),
+        ..Style::default()
+    };
+    for (name, count, closed) in [
+        ("circle", 4, true),
+        ("box", 3, true),
+        ("diamond", 3, true),
+        ("|", 1, false),
+        ("triangle", 2, true),
+        ("stealth", 3, true),
+        ("kite", 3, true),
+        ("latex", 2, true),
+        (">", 2, false),
+    ] {
+        let spec = mark::shape(name, Position::Fraction(0.5)).unwrap();
+        let placed = mark::place(&line(40.), &style, &[spec], 1.).unwrap();
+        let [
+            Item::Path {
+                subpaths,
+                style: paint,
+            },
+        ] = placed.items.as_slice()
+        else {
+            panic!("{name}")
+        };
+        assert_eq!(subpaths.len(), 1);
+        assert_eq!(
+            (subpaths[0].closed, subpaths[0].segs.len()),
+            (closed, count),
+            "{name}"
+        );
+        assert_eq!(paint.fill.is_some(), closed);
+        assert_eq!(paint.stroke.is_some(), !closed);
+    }
+    assert!(mark::parse_kind("unknown").is_err());
+}
+
+#[test]
+fn invalid_mark_placement_identifies_the_offending_member() {
+    let mut m = mark::shape("circle", Position::Length(2.)).unwrap();
+    m.shorten = Some(Shorten::Start);
+    let mut other = m.clone();
+    let style = Style::default();
+    for (d, reason) in [(21., "past"), (8., "Only one")] {
+        other.position = Position::Length(d);
+        let e = mark::place(&line(20.), &style, &[m.clone(), other.clone()], 1.)
+            .unwrap_err();
+        assert!(e.contains(reason) && e.ends_with("item 2"), "{e}");
+    }
+    let mut path = line(20.);
+    path.closed = true;
+    for (p, reason) in [
+        (path, "closed"),
+        (line(0.), "positive length"),
+        (line(5.), "leaving no path"),
+    ] {
+        assert!(
+            mark::place(&p, &style, std::slice::from_ref(&m), 1.)
+                .unwrap_err()
+                .contains(reason)
+        );
+    }
 }
 
 #[test]
