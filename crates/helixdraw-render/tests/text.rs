@@ -152,3 +152,141 @@ fn rotated_mono_spacing_keeps_the_anchor_and_the_space() {
     let bytes = pdf::to_pdf(view).unwrap();
     assert!(String::from_utf8_lossy(&bytes).contains("9 Tc"));
 }
+
+fn numbers<const N: usize>(text: &str) -> [f32; N] {
+    let mut fields = text.split_whitespace();
+    let values = std::array::from_fn(|_| fields.next().unwrap().parse().unwrap());
+    assert_eq!(fields.next(), None);
+    values
+}
+
+fn pdf_operands<const N: usize>(pdf: &str, operator: &str) -> [f32; N] {
+    let line = pdf
+        .lines()
+        .find_map(|line| line.strip_suffix(operator))
+        .unwrap();
+    numbers(line)
+}
+
+fn svg_transform<const N: usize>(line: &str, name: &str) -> [f32; N] {
+    let (_, rest) = line.split_once(name).unwrap();
+    numbers(rest.split_once(')').unwrap().0)
+}
+
+#[test]
+fn changing_text_length_preserves_anchors_and_distributes_only_the_gaps() {
+    let custom =
+        Font::from_bytes(helixdraw_render::ir::font::bytes(Font::builtin())).unwrap();
+    for (anchor, left) in [
+        (Anchor::West, 150.),
+        (Anchor::Center, 90.),
+        (Anchor::East, 30.),
+    ] {
+        for (text, size, gaps, glyphs, last) in
+            [("Hello", 12., 4., 5, "o"), ("H H", 20., 2., 2, "H")]
+        {
+            for face in [Face::Ui, Face::Serif, Face::Mono] {
+                let items = [Item::Text {
+                    pos: P::new(150., 100.),
+                    text: text.into(),
+                    size,
+                    anchor,
+                    face,
+                    cut: Cut::Plain,
+                    color: Rgba::rgb(0., 0., 0.),
+                    rotate: 0.,
+                    text_length: Some(120.),
+                }];
+                let view = Drawing {
+                    font: &custom,
+                    items: &items,
+                    bounds: Bounds {
+                        min: P::new(0., 0.),
+                        max: P::new(300., 200.),
+                    },
+                };
+                let bytes = pdf::to_pdf(view).unwrap();
+                let out = String::from_utf8_lossy(&bytes);
+                assert_eq!(&pdf_operands::<6>(&out, " Tm")[4..], &[left, 100.]);
+                let [gap] = pdf_operands(&out, " Tc");
+                let natural = face.width(&custom, Cut::Plain, text, size);
+                assert!(
+                    (gap - (120. - natural) / gaps).abs() < 1e-3,
+                    "{face:?} {text}"
+                );
+
+                let xml = svg::to_svg(view);
+                assert!(xml.contains(r#"textLength="120""#));
+                let outline = svg::to_svg_with_options(
+                    view,
+                    svg::SvgOptions { outline_text: true },
+                )
+                .unwrap();
+                let xs: Vec<f32> = outline
+                    .lines()
+                    .filter(|l| l.starts_with("<use "))
+                    .map(|line| svg_transform::<2>(line, "translate(")[0])
+                    .collect();
+                assert_eq!(xs.len(), glyphs);
+                assert_eq!(xs[0], left);
+                let end =
+                    xs.last().unwrap() + face.width(&custom, Cut::Plain, last, size);
+                assert!((end - left - 120.).abs() < 0.01, "{face:?} {text}: {end}");
+            }
+        }
+    }
+}
+
+#[test]
+fn the_rotated_baseline_starts_at_the_same_position_in_pdf_and_svg() {
+    for face in [Face::Ui, Face::Mono, Face::Serif] {
+        for text_length in [None, Some(120.)] {
+            let items = [Item::Text {
+                pos: P::new(30., 30.),
+                text: "abc".into(),
+                size: 10.,
+                anchor: Anchor::West,
+                face,
+                cut: Cut::Plain,
+                color: Rgba::rgb(0., 0., 0.),
+                rotate: 30.,
+                text_length,
+            }];
+            let view = Drawing {
+                bounds: Bounds::point(P::new(90., 30.)).grow(90.),
+                ..page(&items)
+            };
+            let xml = svg::to_svg(view);
+            let line = xml.lines().find(|line| line.starts_with("<text")).unwrap();
+            let attr = |name| -> f32 {
+                line.split_once(&format!(" {name}=\""))
+                    .unwrap()
+                    .1
+                    .split_once('"')
+                    .unwrap()
+                    .0
+                    .parse()
+                    .unwrap()
+            };
+            let (x, y) = (attr("x"), attr("y"));
+            let [angle, cx, cy] = svg_transform(line, "rotate(");
+            assert_eq!(angle, -30.);
+            let width = text_length
+                .unwrap_or_else(|| face.width(view.font, Cut::Plain, "abc", 10.));
+            assert!((cx - x - width / 2.).abs() < 0.01);
+            assert!((cy - y + face.half(view.font) * 10.).abs() < 0.01);
+
+            // SVG rotates around the line box with its y axis pointing down.
+            let (sin, cos) = angle.to_radians().sin_cos();
+            let sx = cx + (x - cx) * cos - (y - cy) * sin;
+            let sy = cy + (x - cx) * sin + (y - cy) * cos;
+            let bytes = pdf::to_pdf(view).unwrap();
+            let [_, _, _, _, px, py] =
+                pdf_operands(&String::from_utf8_lossy(&bytes), " Tm");
+            assert!(
+                (px - sx).abs() < 0.05 && (py + sy).abs() < 0.05,
+                "{line}: {px} {py}"
+            );
+        }
+    }
+}
