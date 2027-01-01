@@ -2,6 +2,8 @@
 
 ## Unreleased - ReleaseDate
 
+- Report invalid formula sizes and pixel overflow in direct typesetting. Share
+  the projected geometry check with drawing items.
 - Reject non-finite formula lengths and array spacing before laying out
   resolved nodes.
 - Reject non-finite column spacing in text tables even when the last cell has

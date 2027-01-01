@@ -291,6 +291,18 @@ impl ProjectedMathPart<'_> {
 }
 
 impl MathLayout {
+    /// Check the measured box and every projected instruction at this pixel size.
+    pub fn geometry_is_finite(&self, size: f32) -> bool {
+        let metrics = self.metrics(size);
+        size.is_finite()
+            && self.baseline.is_finite()
+            && self.axis.is_finite()
+            && metrics.width.is_finite()
+            && metrics.ascent.is_finite()
+            && metrics.descent.is_finite()
+            && self.projected(size).all(|part| part.geometry_is_finite())
+    }
+
     /// Extra space on the left and right, in em, for embedded glyphs and rectangles
     /// extending beyond the advance. These margins do not move anchors.
     pub fn horizontal_overhang(&self) -> (f64, f64) {
@@ -480,5 +492,68 @@ mod tests {
             color: Rgba::rgb(1., 0., 0.),
         };
         assert!(!part.geometry_is_finite());
+    }
+
+    #[test]
+    fn projection_checks_coordinates_even_when_nominal_metrics_fit() {
+        let color = Rgba::rgb(1., 0., 0.);
+        let mut layout = MathLayout {
+            width: 0.75,
+            height: 0.5,
+            depth: 0.25,
+            axis: 0.25,
+            baseline: 0.5,
+            items: vec![],
+        };
+        assert!(layout.geometry_is_finite(f32::MAX));
+        for draw in [
+            MathDraw::Glyph {
+                x: 2.,
+                y: 0.,
+                scale: 1.,
+                font: FontId::MathItalic,
+                char_code: 'x' as u32,
+                color,
+            },
+            MathDraw::Line {
+                x: 0.,
+                y: 0.,
+                width: 2.,
+                thickness: 0.1,
+                color,
+                dashed: true,
+            },
+            MathDraw::Rect {
+                x: 0.,
+                y: 0.,
+                width: 1.,
+                height: 2.,
+                color,
+            },
+            MathDraw::Path {
+                x: 0.,
+                y: 0.,
+                color,
+                fill: true,
+                commands: vec![MathPath::CubicTo {
+                    x1: 0.,
+                    y1: 0.,
+                    x2: 2.,
+                    y2: 0.,
+                    x: 1.,
+                    y: 0.,
+                }],
+            },
+        ] {
+            layout.items = vec![draw];
+            assert!(layout.geometry_is_finite(12.));
+            assert!(!layout.geometry_is_finite(f32::MAX));
+        }
+        layout.items.clear();
+        layout.width = 2.;
+        assert!(!layout.geometry_is_finite(f32::MAX));
+        layout.width = 0.;
+        layout.baseline = f64::NAN;
+        assert!(!layout.geometry_is_finite(0.));
     }
 }

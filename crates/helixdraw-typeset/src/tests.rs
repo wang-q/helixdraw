@@ -433,3 +433,18 @@ pub(crate) fn group(s: &str) -> Node {
         body: s.chars().map(ord).collect(),
     }
 }
+
+#[test]
+fn scaling_the_formula_cannot_hide_an_overflowing_pixel_advance() {
+    let ink = Rgba::rgb(0., 0., 0.);
+    let nodes = [group("1234")];
+    let layout = math::prepare(&nodes, ink, MathStyle::Display).unwrap();
+    assert_eq!(layout.width, 2.);
+    assert!(!layout.geometry_is_finite(f32::MAX));
+    let err = typeset(&nodes, f32::MAX, ink, MathStyle::Display).unwrap_err();
+    assert!(err.contains("geometry"));
+    for size in [f32::NAN, -1.] {
+        let err = typeset(&[], size, ink, MathStyle::Display).unwrap_err();
+        assert!(err.contains("size"));
+    }
+}

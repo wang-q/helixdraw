@@ -395,3 +395,30 @@ fn nonfinite_lengths_are_rejected_before_their_containing_boxes_are_measured() {
         assert!(out.unwrap_err().contains("finite"));
     }
 }
+
+#[test]
+fn the_pixel_entry_point_rejects_invalid_sizes_and_projected_overflow() {
+    use helixdraw_typeset::{node::Measurement, typeset};
+    let ink = Rgba::rgb(0., 0., 0.);
+    let nodes = [group("1234")];
+    for size in [f32::NAN, f32::INFINITY, -1., f32::MAX] {
+        assert!(
+            typeset(&nodes, size, ink, MathStyle::Inline).is_err(),
+            "accepted {size}"
+        );
+    }
+    let zero = typeset(&nodes, 0., ink, MathStyle::Inline).unwrap();
+    assert_eq!(zero.metrics.width, 0.);
+    let offset = [
+        Node::Kern {
+            dimension: Measurement::Em(2.),
+        },
+        ord('x'),
+        Node::Kern {
+            dimension: Measurement::Em(-2.),
+        },
+    ];
+    let em = prepare(&offset, ink, MathStyle::Inline).unwrap();
+    assert!(em.width < 1.);
+    assert!(typeset(&offset, f32::MAX, ink, MathStyle::Inline).is_err());
+}

@@ -425,17 +425,11 @@ impl Item {
                 ..
             } => {
                 pos.is_finite()
-                    && size.is_finite()
                     && rotate.is_finite()
                     && metrics.width.is_finite()
                     && metrics.ascent.is_finite()
                     && metrics.descent.is_finite()
-                    && parts.width.is_finite()
-                    && parts.height.is_finite()
-                    && parts.depth.is_finite()
-                    && parts.baseline.is_finite()
-                    && parts.axis.is_finite()
-                    && parts.projected(*size).all(|p| p.geometry_is_finite())
+                    && parts.geometry_is_finite(*size)
             }
             Item::Point { pos, .. } => pos.is_finite(),
             Item::Opacity { opacity, items, .. } => {

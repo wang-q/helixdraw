@@ -58,14 +58,22 @@ fn prepare_with_budget(
 
 /// Measures a formula and cuts it into drawable pieces.
 ///
-/// One layout pass, so the box and the pieces can never disagree.
+/// The size must be finite and nonnegative. Returns an error if the measured
+/// box or any drawing instruction would overflow in logical pixels.
 pub fn typeset(
     nodes: &[Node],
     size: f32,
     ink: Rgba,
     style: MathStyle,
 ) -> Result<Typeset, String> {
-    Ok(prepare(nodes, ink, style)?.typeset(size))
+    if !size.is_finite() || size < 0. {
+        return Err("Expected a finite nonnegative formula size".into());
+    }
+    let layout = prepare(nodes, ink, style)?;
+    if !layout.geometry_is_finite(size) {
+        return Err("Formula geometry exceeds the supported range".into());
+    }
+    Ok(layout.typeset(size))
 }
 
 #[cfg(test)]
