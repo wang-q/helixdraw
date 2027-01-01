@@ -604,3 +604,138 @@ pub(super) fn layout_delim_sizing(
         color: options.color,
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn middle() -> Node {
+        Node::Middle { delim: "|".into() }
+    }
+
+    #[test]
+    fn a_nested_pair_owns_its_middle_and_only_the_active_choice_counts() {
+        use MathStyle::*;
+        let nested = Node::LeftRight {
+            left: "(".into(),
+            right: ")".into(),
+            body: vec![middle()],
+        };
+        assert!(!node_contains_middle(&nested, Display));
+        let choice = Node::MathChoice {
+            display: vec![nested],
+            text: vec![],
+            script: vec![middle()],
+            scriptscript: vec![],
+        };
+        assert!(!node_contains_middle(&choice, Display));
+        assert!(!node_contains_middle(&choice, TextCramped));
+        assert!(node_contains_middle(&choice, Script));
+        assert!(!node_contains_middle(&choice, ScriptScript));
+        let script = Node::SupSub {
+            base: Some(Box::new(Node::Space)),
+            sup: Some(Box::new(choice.clone())),
+            sub: Some(Box::new(Node::Space)),
+        };
+        assert!(node_contains_middle(&script, Display));
+        let styled = Node::Styling {
+            style: StyleStr::Script,
+            body: vec![choice],
+        };
+        assert!(node_contains_middle(&styled, Text));
+    }
+
+    #[test]
+    fn middle_detection_reaches_both_arguments_inside_wrappers() {
+        let group = Node::OrdGroup {
+            body: vec![Node::Phantom {
+                body: vec![middle()],
+            }],
+        };
+        let root = Node::Sqrt {
+            body: Box::new(Node::Space),
+            index: Some(Box::new(group)),
+        };
+        let fraction = Node::GenFrac {
+            numer: Box::new(root),
+            denom: Box::new(Node::Space),
+            continued: false,
+            has_bar_line: true,
+            bar_size: None,
+            left_delim: None,
+            right_delim: None,
+        };
+        let arrow = Node::XArrow {
+            kind: crate::node::Arrow::Both,
+            body: Box::new(Node::Space),
+            below: Some(Box::new(fraction)),
+        };
+        let accent = Node::Accent {
+            mark: '^',
+            label: "hat".into(),
+            is_stretchy: None,
+            is_shifty: None,
+            base: Box::new(arrow),
+        };
+        let decorated = Node::Overline {
+            body: Box::new(accent),
+        };
+        assert!(node_contains_middle(&decorated, MathStyle::Display));
+    }
+
+    #[test]
+    fn the_second_pass_reuses_the_measured_height_without_enlarging_the_next_pair() {
+        let opts = LayoutOptions::default();
+        let body = [
+            Node::Rule {
+                width: Measurement::Em(1.),
+                height: Measurement::Em(5.),
+                shift: None,
+            },
+            middle(),
+        ];
+        let key = opts.delimiter_key(&body, "(", ")");
+        let first = layout_left_right(&body, "(", ")", &opts);
+        let second = layout_left_right(&body, "(", ")", &opts);
+        assert_eq!(opts.cached_delimiter_height(&key), Some(9.));
+        assert_eq!(
+            (first.width, first.height, first.depth),
+            (second.width, second.height, second.depth)
+        );
+        assert!(opts.leftright_delim_height.is_none());
+        assert!(layout_left_right(&[middle()], "(", ")", &opts).height < 1.);
+    }
+
+    #[test]
+    fn natural_bars_keep_the_glyph_and_tall_bars_switch_to_a_centered_outline() {
+        let opts = LayoutOptions::default();
+        for (s, ch) in [("|", '∣'), ("‖", '∥')] {
+            let b = make_stretchy_delim(s, 1., &opts);
+            assert!(
+                matches!(b.content,BoxContent::Glyph{font_id:FontId::MainRegular,char_code} if char_code==ch as u32)
+            );
+            let tall = make_stretchy_delim(s, 4., &opts);
+            assert!(tall.height + tall.depth >= 4.);
+            assert!((tall.height - tall.depth - 0.5).abs() < 1e-6);
+            assert!(matches!(
+                tall.content,
+                BoxContent::Outline { fill: true, .. }
+            ));
+            assert!(
+                layout_delim_sizing(4, s, &opts).height
+                    > layout_delim_sizing(1, s, &opts).height
+            );
+        }
+        assert_eq!(make_stretchy_delim(".", 10., &opts).width, 0.);
+        assert_eq!(layout_delim_sizing(3, "", &opts).width, 0.);
+        for (size, font) in [
+            (1, FontId::Size1Regular),
+            (2, FontId::Size2Regular),
+            (3, FontId::Size3Regular),
+            (4, FontId::Size4Regular),
+        ] {
+            let b = layout_delim_sizing(size, "(", &opts);
+            assert!(matches!(b.content,BoxContent::Glyph{font_id,..} if font_id==font));
+        }
+    }
+}

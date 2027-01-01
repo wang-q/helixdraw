@@ -1818,3 +1818,33 @@ pub(crate) fn delimiter(name: &str, middle: i64) -> Vec<PathCommand> {
         _ => unreachable!("unknown delimiter"),
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn extending_a_delimiter_moves_only_the_lower_end_of_its_ink() {
+        use crate::tests::endpoint_bounds;
+        for label in [
+            "lparen",
+            "rparen",
+            "lbrack",
+            "rbrack",
+            "lfloor",
+            "rfloor",
+            "lceil",
+            "rceil",
+            "vert",
+            "doublevert",
+        ] {
+            let short = delimiter(label, 0);
+            let tall = delimiter(label, 4200);
+            assert_eq!(short.len(), tall.len());
+            let [l, t, r, b] = endpoint_bounds(&short);
+            let [x, y, u, v] = endpoint_bounds(&tall);
+            assert_eq!((l, t, r), (x, y, u), "{label}");
+            assert_eq!(v - b, 4200., "{label}");
+        }
+    }
+}

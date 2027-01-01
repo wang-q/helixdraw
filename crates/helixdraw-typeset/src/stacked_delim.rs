@@ -272,3 +272,66 @@ pub(crate) fn make_stacked_delim_if_needed(
         | StackDelimKind::RCeil => make_tall_delim(kind, total_height, options),
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    use crate::tests::endpoint_bounds;
+
+    #[test]
+    fn fixed_endcaps_do_not_scale_when_a_tall_delimiter_grows() {
+        let opts = LayoutOptions::default();
+        for ch in ["(", ")", "[", "]", "⌈", "⌉", "⌊", "⌋"] {
+            let extent = |height| {
+                let b = make_stacked_delim_if_needed(ch, height, 3., &opts).unwrap();
+                assert!((b.height - b.depth - 0.5).abs() < 1e-6);
+                let BoxContent::RaiseBox { body, .. } = b.content else {
+                    panic!("missing shift")
+                };
+                let BoxContent::Outline {
+                    commands,
+                    fill: true,
+                } = body.content
+                else {
+                    panic!("missing outline")
+                };
+                let [l, t, r, b] = endpoint_bounds(&commands);
+                (r - l, b - t)
+            };
+            let (w1, h1) = extent(6.);
+            let (w2, h2) = extent(14.);
+            assert_eq!(w1, w2);
+            assert!((h2 - h1 - 8.).abs() < 0.002, "{ch} {h1} {h2}");
+        }
+    }
+
+    #[test]
+    fn tall_braces_join_three_glyphs_and_groups_join_two() {
+        let opts = LayoutOptions::default();
+        for (delim, pieces) in [("{", 3), ("}", 3), ("⟮", 2), ("⟯", 2)] {
+            let b = make_stacked_delim_if_needed(delim, 10., 3., &opts).unwrap();
+            assert!((b.height + b.depth - 10.).abs() < 1e-8);
+            let BoxContent::RaiseBox { body, .. } = b.content else {
+                panic!("missing shift")
+            };
+            let BoxContent::VBox(stack) = body.content else {
+                panic!("missing stack")
+            };
+            let glyphs=stack.iter().filter(|c|matches!(&c.kind,VBoxChildKind::Box(part) if matches!(part.content,BoxContent::Glyph{..}))).count();
+            let joins = stack
+                .iter()
+                .filter(|c| matches!(c.kind,VBoxChildKind::Kern(k) if k<0.))
+                .count();
+            assert_eq!(glyphs, pieces);
+            assert_eq!(joins, (pieces - 1) * 2);
+        }
+    }
+
+    #[test]
+    fn a_sufficient_or_unstackable_glyph_needs_no_extensions() {
+        let opts = LayoutOptions::default();
+        assert!(make_stacked_delim_if_needed("(", 3.0000001, 3., &opts).is_none());
+        assert!(make_stacked_delim_if_needed("⟨", 8., 3., &opts).is_none());
+    }
+}

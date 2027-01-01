@@ -84,3 +84,33 @@ impl ScopedOptions {
         self.delimiters.borrow_mut().insert(key, height);
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn middle_height_is_local_to_one_pass_but_siblings_reuse_its_cache() {
+        let opts = ScopedOptions::default();
+        let key = |o: &ScopedOptions| o.delimiter_key(&[Node::Space], "(", ")");
+        let second = opts.with_middle_height(Some(3.));
+        opts.cache_delimiter_height(key(&opts), 2.5);
+        assert_eq!(second.leftright_delim_height, Some(3.));
+        assert_eq!(opts.leftright_delim_height, None);
+        assert_eq!(second.cached_delimiter_height(&key(&second)), Some(2.5));
+        assert_eq!(
+            ScopedOptions::default().cached_delimiter_height(&key(&opts)),
+            None
+        );
+        let smaller = opts.with_style(MathStyle::Script);
+        assert_eq!(smaller.cached_delimiter_height(&key(&smaller)), None);
+        assert_eq!(
+            opts.cached_delimiter_height(&opts.delimiter_key(&[], "(", ")")),
+            None
+        );
+        assert_eq!(
+            opts.cached_delimiter_height(&opts.delimiter_key(&[Node::Space], "[", "]")),
+            None
+        );
+    }
+}

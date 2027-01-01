@@ -633,3 +633,151 @@ impl Stretch {
         (commands, height)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    use crate::tests::endpoint_bounds;
+
+    #[test]
+    fn clipping_preserves_orientation_and_rejects_parallel_outside_edges() {
+        let clip = |a, b| clip_segment_to_rect(a, b, 0., 2., 0., 1.);
+        assert_eq!(clip((-1., 0.5), (3., 0.5)), [((0., 0.5), (2., 0.5))]);
+        assert_eq!(clip((1., 2.), (1., -2.)), [((1., 1.), (1., 0.))]);
+        assert!(clip((0., 2.), (1., 2.)).is_empty());
+        assert!(clip((3., 1.), (4., 0.)).is_empty());
+        assert!(clip((-1., 2.), (0., 3.)).is_empty());
+    }
+
+    #[test]
+    fn clipping_flattens_both_curve_kinds_without_joining_contours() {
+        use PathCommand::*;
+        let p = [
+            MoveTo { x: -1., y: 1. },
+            QuadTo {
+                x1: 1.,
+                y1: 0.,
+                x: 3.,
+                y: 1.,
+            },
+            Close,
+            MoveTo { x: 0., y: 2. },
+            CubicTo {
+                x1: 1.,
+                y1: 3.,
+                x2: 2.,
+                y2: 3.,
+                x: 3.,
+                y: 2.,
+            },
+            Close,
+        ];
+        let clipped = clip_path_to_rect(&p, 0., 2., 0., 3.);
+        assert_eq!(
+            clipped
+                .iter()
+                .filter(|c| matches!(c, MoveTo { .. }))
+                .count(),
+            2
+        );
+        let [x, y, r, b] = endpoint_bounds(&clipped);
+        assert!(x.abs() < 1e-8 && (r - 2.).abs() < 1e-8);
+        assert!((y - 0.5).abs() < 0.01 && (b - 2.75).abs() < 0.01);
+    }
+
+    #[test]
+    fn wide_accents_fit_the_base_and_switch_designs_at_group_boundaries() {
+        for (len, expected) in [
+            (0, 1),
+            (1, 1),
+            (2, 2),
+            (3, 2),
+            (4, 3),
+            (5, 3),
+            (6, 4),
+            (100, 4),
+        ] {
+            assert_eq!(wide_accent_img_index(len), expected);
+            for label in [
+                r"\widehat",
+                r"\widecheck",
+                r"\widetilde",
+                r"\utilde",
+                r"\overgroup",
+                r"\undergroup",
+            ] {
+                let (cmds, w, h, fill) = katex_accent_path(label, 3., len).unwrap();
+                let [left, _, right, _] = endpoint_bounds(&cmds);
+                assert!(fill && w == 3. && h > 0.);
+                assert!(
+                    left >= -0.01 && right <= 3.01 && right - left > 2.7,
+                    "{label} {len}: {left} .. {right}"
+                );
+            }
+        }
+        let (_, w, h, _) = katex_accent_path(r"\vec", 4., 1).unwrap();
+        assert_eq!((w, h), (0.471, 0.714));
+        assert!(katex_accent_path("?", 3., 1).is_none());
+    }
+
+    #[test]
+    fn clipped_stretch_pieces_cover_the_requested_width_and_stay_inside_the_slot() {
+        use Arrow::*;
+        let check = |s: Stretch| {
+            for w in [s.min_width, 5.] {
+                let (cmds, h) = s.fit(w);
+                let [l, t, r, b] = endpoint_bounds(&cmds);
+                assert!(
+                    l >= -1e-8 && r <= w + 1e-8 && r - l > w * 0.9,
+                    "{l}..{r} of {w}"
+                );
+                assert!(t >= -h / 2. - 1e-8 && b <= h / 2. + 1e-8 && b > t);
+            }
+        };
+        for a in [
+            Right,
+            Left,
+            Both,
+            DoubleRight,
+            DoubleLeft,
+            DoubleBoth,
+            LeftHarpoonUp,
+            LeftHarpoonDown,
+            RightHarpoonUp,
+            RightHarpoonDown,
+            Equal,
+            TwoHeadLeft,
+            TwoHeadRight,
+            RightLeftHarpoons,
+            LeftRightHarpoons,
+            RightEquilibrium,
+            LeftEquilibrium,
+            HookLeft,
+            HookRight,
+            MapsTo,
+            ToFrom,
+            RightLeft,
+        ] {
+            check(arrow(a));
+        }
+        for name in [
+            "overrightarrow",
+            "overleftarrow",
+            "Overrightarrow",
+            "overleftharpoon",
+            "overrightharpoon",
+            "overleftrightarrow",
+            "underlinesegment",
+            "overgroup",
+            "undergroup",
+            "overbrace",
+            "underbrace",
+            "overbracket",
+            "underbracket",
+        ] {
+            check(stretch(name).unwrap());
+        }
+        assert!(stretch("unknown").is_none());
+    }
+}

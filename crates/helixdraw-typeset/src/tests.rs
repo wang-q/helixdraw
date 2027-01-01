@@ -393,3 +393,30 @@ fn vcenter_moves_the_ink_to_the_axis_with_the_box() {
     };
     assert!((at.y - 5.).abs() < 0.001, "{set:?}");
 }
+
+// Only endpoints contribute here. Control points need not lie inside the ink.
+pub(crate) fn endpoint_bounds(commands: &[helixdraw_ir::MathPath]) -> [f64; 4] {
+    use helixdraw_ir::MathPath::*;
+    let (mut x0, mut y0, mut x1, mut y1) = (
+        f64::INFINITY,
+        f64::INFINITY,
+        f64::NEG_INFINITY,
+        f64::NEG_INFINITY,
+    );
+    for &cmd in commands {
+        let (x, y) = match cmd {
+            MoveTo { x, y }
+            | LineTo { x, y }
+            | CubicTo { x, y, .. }
+            | QuadTo { x, y, .. } => (x, y),
+            Close => continue,
+        };
+        assert!(x.is_finite() && y.is_finite());
+        x0 = x0.min(x);
+        y0 = y0.min(y);
+        x1 = x1.max(x);
+        y1 = y1.max(y);
+    }
+    assert!(x0 <= x1 && y0 <= y1, "empty path");
+    [x0, y0, x1, y1]
+}
