@@ -128,6 +128,8 @@ fn vertical_labels_reverse_direction_and_reject_unplaceable_cells() {
 fn unsupported_labels_report_the_item_instead_of_truncating() {
     for (text, angle) in [
         ("A\nB", 0.),
+        ("\x1b[0m", 0.),
+        ("turn", 180.),
         ("turn", 45.),
         ("123456789", 0.),
         ("\u{301}", 0.),
@@ -207,4 +209,100 @@ fn nonfinite_label_geometry_cannot_bypass_cell_placement_checks() {
             assert!(render(&items).unwrap_err().contains("item 1"));
         }
     }
+}
+
+#[test]
+fn horizontal_combining_marks_fit_in_their_base_cell() {
+    let opt = Options {
+        cols: 5,
+        rows: 1,
+        ..options()
+    };
+    let items = [label("中文e\u{301}", 8., Anchor::Center, 0.)];
+    assert_eq!(
+        terminal::render(page(&items), &opt).unwrap(),
+        "中文e\u{301}\n"
+    );
+    let too_narrow = Options { cols: 4, ..opt };
+    assert!(
+        terminal::render(page(&items), &too_narrow)
+            .unwrap_err()
+            .contains("item 0")
+    );
+}
+
+#[test]
+fn equivalent_quarter_turns_align_every_row_in_both_character_sets() {
+    for (angle, expected) in [(90., "CBA"), (-90., "ABC"), (270., "ABC")] {
+        let items = [label("ABC", 8., Anchor::Center, angle)];
+        for ascii in [false, true] {
+            let opt = Options { ascii, ..options() };
+            let out = terminal::render(page(&items), &opt).unwrap();
+            let rows = expected
+                .chars()
+                .map(|c| format!("    {c}   \n"))
+                .collect::<String>();
+            assert_eq!(out, rows, "angle {angle}, ascii {ascii}");
+        }
+    }
+}
+
+#[test]
+fn a_vertical_wide_label_reserves_both_columns_on_each_occupied_row() {
+    let opt = Options {
+        cols: 2,
+        ..options()
+    };
+    let items = [label("月份", 8., Anchor::Center, 90.)];
+    let out = terminal::render(page(&items), &opt).unwrap();
+    assert_eq!(out.split_whitespace().collect::<String>(), "份月");
+    assert_eq!(out.lines().count(), 3);
+    assert!(
+        out.lines()
+            .all(|s| unicode_width::UnicodeWidthStr::width(s) == 2)
+    );
+    let crowded = [items[0].clone(), items[0].clone()];
+    assert!(
+        terminal::render(page(&crowded), &opt)
+            .unwrap_err()
+            .contains("collision at item 1")
+    );
+}
+
+#[test]
+fn transparent_labels_neither_reserve_cells_nor_request_clipped_glyphs() {
+    let preview = |top, nested| {
+        let colored = |text, alpha| {
+            let mut item = label(text, 8., Anchor::Center, 0.);
+            let Item::Text { color, .. } = &mut item else {
+                unreachable!()
+            };
+            color.a = alpha;
+            item
+        };
+        render(&[
+            colored("shown", 1.),
+            colored("hidden", top),
+            Item::Clip {
+                region: Box::new(white_paper()),
+                items: vec![
+                    colored("🪐", nested),
+                    line(P::new(0., 2.), P::new(16., 2.)),
+                ],
+            },
+        ])
+    };
+    let visible = preview(0., 0.).unwrap();
+    assert!(visible.contains("shown") && !visible.contains("hidden"));
+    assert!(visible.chars().any(|c| ('⠁'..='⣿').contains(&c)));
+    assert!(
+        preview(0., 0.1)
+            .unwrap_err()
+            .contains("grouped or clipped labels")
+    );
+    assert!(
+        preview(1., 0.)
+            .unwrap_err()
+            .contains("label collision at item 1")
+    );
 }
