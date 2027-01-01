@@ -208,3 +208,55 @@ fn invalid_axes_and_radii_do_not_pass_as_finite_paths() {
         assert!(!geometry_is_finite(&item), "{item:?}");
     }
 }
+
+#[test]
+fn a_padded_page_keeps_label_frames_and_picture_diagnostics_in_item_order() {
+    use helixdraw_ir::{Drawing, PicCall, SourceOrigin, check_text};
+
+    let font = Font::builtin();
+    let mut row = MeasuredRow::default();
+    let mut origins = Vec::new();
+    for (copy, label) in [(1, "A&B"), (2, "Z\u{b}X")] {
+        let run = MeasuredRun::new(label, Face::Mono, Cut::Plain, 10., font);
+        row.push_run(&run, P::new(8., copy as f32 * 20.), INK, font, false);
+        origins.push(SourceOrigin {
+            usepic: Some(PicCall {
+                line: 25,
+                each_copy: Some(copy),
+            }),
+            ..SourceOrigin::leaf(7, None)
+        });
+    }
+    let items = row
+        .items
+        .into_iter()
+        .map(|(item, _)| item)
+        .collect::<Vec<_>>();
+    let mut frame = items[0].text_placement(font).unwrap().bounds;
+    frame.include(items[1].text_placement(font).unwrap().bounds.max);
+    let drawing = Drawing {
+        items: &items,
+        bounds: frame.grow(2.),
+        font,
+    };
+    let (width, height) = drawing.size();
+    assert!((width - 22.).abs() < 1e-5 && (height - 36.).abs() < 1e-5);
+    let problems = drawing
+        .items
+        .iter()
+        .zip(&origins)
+        .filter_map(|(item, at)| {
+            let Item::Text { text, .. } = item else {
+                panic!("expected a label")
+            };
+            check_text(text).err().map(|err| (at, err))
+        })
+        .collect::<Vec<_>>();
+    let [(at, error)] = problems.as_slice() else {
+        panic!("{problems:?}")
+    };
+    assert_eq!((at.line, at.each_copy), (7, None));
+    let call = at.usepic.unwrap();
+    assert_eq!((call.line, call.each_copy), (25, Some(2)));
+    assert!(error.contains("U+000B"));
+}
