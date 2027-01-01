@@ -277,7 +277,10 @@ impl Paint {
             // is the closest answer, and the one a tip taking the path's fill
             // needs (`fill="path"`). A tile that brings its own colours
             // answers with the backdrop it lays down.
-            Paint::Pattern { tile, color } => tile.backdrop().unwrap_or(color),
+            Paint::Pattern { tile, color } => Rgba {
+                a: color.a,
+                ..tile.backdrop().unwrap_or(color)
+            },
             // A fade is one colour thinning out, so the colour is the whole
             // answer; a single dot has no room to thin across.
             Paint::Fade(c) => c,
@@ -714,7 +717,11 @@ mod tests {
             (Tile::LinesLightBlue, "#e6e6ff"),
             (Tile::DotsLightSteelBlue, "#afc3dd"),
         ] {
-            assert_eq!(Paint::Pattern { tile, color: A }.at(1.).hex(), hex);
+            assert_eq!(Paint::Pattern { tile, color: B }.at(1.).hex(), hex);
+            assert_eq!(
+                Paint::Pattern { tile, color: A }.at(1.).hex(),
+                format!("{hex}80")
+            );
         }
     }
 

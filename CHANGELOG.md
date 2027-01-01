@@ -2,6 +2,8 @@
 
 ## Unreleased - ReleaseDate
 
+- Preserve pattern opacity when sampling a precolored tile for a marker or
+  arrow tip.
 - Align standalone SVG formula fragments with their drawing baseline when
   visible ink expands the nominal box.
 - Report invalid formula sizes and pixel overflow in direct typesetting. Share
