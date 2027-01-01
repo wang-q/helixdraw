@@ -37,6 +37,9 @@ RUSTDOCFLAGS="-D warnings" cargo doc --locked --workspace --all-features --no-de
 [Pages 工作流](../.github/workflows/pages.yml)单独验证文档示例，生成[手册和全特性 API](#本地浏览手册)。
 拉取请求和其他分支只运行构建。部署任务使用 `github-pages` 环境，只有该任务需要 `pages: write` 和 `id-token: write`。
 
+[覆盖率工作流](../.github/workflows/coverage.yml)在推送到 `main` 或手动触发时运行。[分包汇总](#查看未覆盖的代码)写入任务摘要。
+逐行 HTML 报告在 Actions 保存七天，下载解压后打开 `index.html`。任务不向外部服务上传数据。
+
 [Dependabot](../.github/dependabot.yml)每周分别汇总 Cargo 依赖和 GitHub Actions 的版本更新。
 工作流用完整提交号引用 Action，行尾注释标明版本。合并依赖更新前核对最低 Rust 版本和归档检查的结果。
 
@@ -109,11 +112,16 @@ cargo llvm-cov --locked --workspace --all-features --show-missing-lines
 
 ```sh
 cargo llvm-cov --locked --workspace --all-features --json --summary-only --output-path target/coverage.json
+python3 tools/coverage_summary.py target/coverage.json
+cargo llvm-cov report --locked -p 'helixdraw*' --html --output-dir target/coverage
 ```
 
 `data[0].files` 列出各文件，`data[0].totals.lines` 给出汇总。用 `count - covered` 比较未覆盖的行数。
+汇总脚本只统计各包 `src/` 下的行，任何一个包缺少数据都会报错。
+`report` 复用上一步的采样结果。保留 `-p 'helixdraw*'`，否则在根目录生成的 `target/coverage/html/index.html` 只列出根包。
+
 `src/` 里的内联单测也计入总行数。新增单测后，可以对照具体文件的未覆盖行，检查是否执行了目标代码。行覆盖率看不出同一行中的条件是否都试过。
-这两条命令都不运行文档示例，示例按[下一节](#文档示例)单独核对。
+覆盖率采样不运行文档示例，示例按[下一节](#文档示例)单独核对。
 
 ### 文档示例
 

@@ -1,0 +1,36 @@
+name: Coverage
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: coverage-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  coverage:
+    name: Library line coverage
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup component add llvm-tools-preview
+      - run: cargo install cargo-llvm-cov --version 0.8.7 --locked
+      - name: Measure all packages with raster output
+        run: cargo llvm-cov --locked --workspace --all-features --json --summary-only --output-path target/coverage.json
+      - name: Summarize each package
+        run: python3 tools/coverage_summary.py target/coverage.json >> "$GITHUB_STEP_SUMMARY"
+      - name: Generate annotated sources from the same execution
+        run: cargo llvm-cov report --locked -p 'helixdraw*' --html --output-dir target/coverage
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: coverage-${{ github.run_attempt }}
+          path: target/coverage/html
+          retention-days: 7
+          if-no-files-found: error

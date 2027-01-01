@@ -2,6 +2,8 @@
 
 ## Unreleased - ReleaseDate
 
+- Report line coverage per library and attach annotated sources to the
+  GitHub Actions run.
 - Validate the manual on pushes and pull requests. Keep Pages deployment
   permissions in a separate job for the upstream main branch.
 - Build a local manual with linked API pages, checked section links and
