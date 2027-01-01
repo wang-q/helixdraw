@@ -98,7 +98,13 @@ fn transparent_tiles_and_opaque_backdrops_remain_distinct() {
         Tile::LinesLightBlue,
         Tile::DotsLightSteelBlue,
     ] {
-        let pix = image(&[rect(PAGE, Paint::Pattern { tile, color: RED })]);
+        let items = [rect(PAGE, Paint::Pattern { tile, color: RED })];
+        let twice = Pixmap::decode_png(&png::to_png(page(&items), 2).unwrap()).unwrap();
+        assert!(
+            twice.pixels().iter().any(|p| *p != twice.pixels()[0]),
+            "{tile:?}"
+        );
+        let pix = image(&items);
         let pixels = pix.pixels();
         assert!(pixels.iter().any(|p| *p != pixels[0]), "{tile:?}");
         if tile.backdrop().is_some() {
@@ -413,5 +419,74 @@ fn clipped_points_match_individual_circles() {
                 .count()
                 < 32
         );
+    }
+}
+
+#[test]
+fn non_square_gradients_use_local_bounds_and_leave_the_arrow_untouched() {
+    let area = Bounds {
+        min: PAGE.min,
+        max: P::new(40., 20.),
+    };
+    let render = |fill| {
+        image(&[
+            rect(area, fill),
+            Item::Line {
+                pts: vec![P::new(3., 30.), P::new(36., 30.)],
+                closed: false,
+                style: Style {
+                    width: 2.,
+                    stroke: Some(RED),
+                    arrow: Arrow::End,
+                    ..Style::default()
+                },
+            },
+        ])
+    };
+    let shade = render(Paint::Shade {
+        top: RED,
+        bottom: BLUE,
+        angle: 0.,
+    });
+    assert!(shade.pixel(10, 21).unwrap().red() > 200);
+    assert!(shade.pixel(10, 38).unwrap().blue() > 200);
+    let radial = render(Paint::Radial {
+        center: RED,
+        edge: BLUE,
+    });
+    assert!(radial.pixel(20, 30).unwrap().red() > 200);
+    assert!(radial.pixel(1, 30).unwrap().blue() > 200);
+    let ball = render(Paint::Ball(RED));
+    assert!(ball.pixel(12, 26).unwrap().green() > ball.pixel(35, 35).unwrap().green());
+    // The head extends beyond the two-pixel shaft.
+    for pix in [shade, radial, ball] {
+        assert!((25..36).any(|x| pix.pixel(x, 8).unwrap().red() > 0));
+    }
+}
+
+#[test]
+fn ring_circle_and_directional_masks_fade_different_parts_of_the_same_fill() {
+    for fade in [
+        Fading::Circle { solid: 0.4 },
+        Fading::Ring { solid: 0.4 },
+        Fading::Side {
+            side: Side::East,
+            angle: 0.,
+        },
+    ] {
+        let mut painted = rect(PAGE, Paint::Solid(RED));
+        painted.style_mut().unwrap().fading = Some(fade);
+        let pix = image(&[painted]);
+        let alpha = |x| pix.pixel(x, 20).unwrap().alpha();
+        // The rightmost pixel center is half a pixel inside a radius of 20.
+        // The ring fades twice as fast as the disk at the outer edge.
+        let expected = match fade {
+            Fading::Ring { .. } => 21,
+            Fading::Circle { .. } => 10,
+            Fading::Side { .. } => 3,
+        };
+        assert!(alpha(39).abs_diff(expected) <= 1, "{fade:?}: {}", alpha(39));
+        assert!(alpha(6) > 80, "{fade:?}");
+        assert_eq!(alpha(20) == 0, matches!(fade, Fading::Ring { .. }));
     }
 }
