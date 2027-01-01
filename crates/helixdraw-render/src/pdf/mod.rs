@@ -812,4 +812,68 @@ mod tests {
             assert!(to_pdf_pages(&[one, bad]).is_err());
         }
     }
+
+    #[cfg(feature = "png")]
+    #[test]
+    fn embedded_rasters_keep_straight_rgb_and_an_independent_alpha_plane() {
+        use crate::raster::Raster;
+        let drawing = page(&[]);
+        let rgba = [255, 0, 0, 128, 0, 0, 255, 255];
+        let image = Raster::from_rgba(drawing.bounds, 2, 1, &rgba)
+            .unwrap()
+            .interpolate(true)
+            .place(0., true, false, Some(drawing.bounds))
+            .unwrap();
+        let bytes = to_pdf_with_rasters(drawing, &[(0, &image)]).unwrap();
+        let has = |plane: &[u8]| {
+            let stream = [b"stream\n".as_slice(), plane, b"\nendstream"].concat();
+            bytes.windows(stream.len()).any(|w| w == stream)
+        };
+        assert!(has(&[255, 0, 0, 0, 0, 255]));
+        assert!(has(&[128, 255]));
+        let s = String::from_utf8_lossy(&bytes);
+        assert_eq!(s.matches("/Interpolate true").count(), 2);
+        let (before, after) = s.split_once("/Im0 Do").unwrap();
+        let clip = before.rfind("-4 -6 60 30 re").unwrap();
+        assert!(before[clip..].contains("W\nn"));
+        assert!(before[clip..].contains("60 0 0 30 -4 -6 cm"));
+        assert!(after.trim_start().starts_with('Q'));
+        assert!(
+            to_pdf_with_rasters(drawing, &[(1, &image)])
+                .unwrap_err()
+                .contains("index")
+        );
+    }
+
+    #[cfg(feature = "png")]
+    #[test]
+    fn compressed_pixel_planes_are_listed_in_layer_order() {
+        use crate::raster::Raster;
+        let item = Item::Point {
+            pos: P::new(0., 0.),
+            dot: true,
+            name: String::new(),
+            style: crate::ir::Style {
+                stroke: Some(Rgba::rgb(0., 1., 0.)),
+                ..Default::default()
+            },
+        };
+        let drawing = page(std::slice::from_ref(&item));
+        let image =
+            Raster::from_rgba(drawing.bounds, 32, 16, &[128; 32 * 16 * 4]).unwrap();
+        let bytes = to_pdf_with_rasters_and_metadata(
+            drawing,
+            &[(0, &image), (1, &image)],
+            Default::default(),
+            Some("Layers"),
+        )
+        .unwrap();
+        let s = String::from_utf8_lossy(&bytes);
+        assert_eq!(s.matches("/Filter /FlateDecode").count(), 4);
+        let (_, tail) = s.split_once("/Im0 Do").unwrap();
+        let (middle, _) = tail.split_once("/Im1 Do").unwrap();
+        assert!(middle.contains("0 1 0 rg"));
+        assert_eq!(middle.lines().filter(|l| l.ends_with(" c")).count(), 4);
+        assert!(s.contains("/Alt (Layers)"));
+    }
 }
