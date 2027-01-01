@@ -13,7 +13,8 @@ from xml.etree import ElementTree
 
 ROOT = Path(__file__).resolve().parents[1]
 with (ROOT / "Cargo.toml").open("rb") as manifest:
-    REPO = tomllib.load(manifest)["workspace"]["package"]["repository"]
+    WORKSPACE = tomllib.load(manifest)["workspace"]
+REPO = WORKSPACE["package"]["repository"]
 
 GUIDES = {
     "docs/README.md": ("index.html", "概览"),
@@ -51,8 +52,14 @@ class Links(HTMLParser):
         super().__init__()
         self.ids = set()
         self.urls = []
+        self.redirect = None
 
     def handle_starttag(self, tag, attrs):
+        if tag == "meta":
+            meta = dict(attrs)
+            if meta.get("http-equiv", "").lower() == "refresh":
+                self.redirect = meta["content"].split("URL=", 1)[1]
+                self.urls.append(self.redirect)
         for key, value in attrs:
             if key == "id":
                 self.ids.add(value)
@@ -64,7 +71,7 @@ def check_links(site):
     """Check the final HTML, including generated navigation and Unicode section IDs."""
     site = site.resolve()
     pages = {}
-    for page in site.glob("*.html"):
+    for page in site.rglob("*.html"):
         links = Links()
         links.feed(page.read_text(encoding="utf-8"))
         pages[page] = links
@@ -75,11 +82,24 @@ def check_links(site):
             if url.scheme or url.netloc:
                 continue
             count += 1
-            path = (site / unquote(url.path)).resolve() if url.path else page
-            if not path.is_relative_to(site) or not path.is_file():
-                raise ValueError(f"{page.name}: missing destination {unquote(href)}")
-            if url.fragment and path in pages and unquote(url.fragment) not in pages[path].ids:
-                raise ValueError(f"{page.name}: missing section in {unquote(href)}")
+            path = (page.parent / unquote(url.path)).resolve() if url.path else page
+            if path not in pages and (not path.is_relative_to(site) or not path.is_file()):
+                raise ValueError(f"{page.relative_to(site)}: missing destination {unquote(href)}")
+            if not url.fragment or path not in pages:
+                continue
+
+            # Rustdoc emits redirect pages for re-exports and preserves the fragment.
+            if pages[path].redirect:
+                path = (path.parent / pages[path].redirect).resolve()
+                if path not in pages:
+                    raise ValueError(f"{page.relative_to(site)}: missing redirect for {href}")
+            ids = pages[path].ids
+            if url.fragment in ids or unquote(url.fragment) in ids:
+                continue
+            if path.is_relative_to(site / "api/src") and re.fullmatch(r"\d+-\d+", url.fragment):
+                if set(url.fragment.split("-")) <= ids:
+                    continue
+            raise ValueError(f"{page.relative_to(site)}: missing section in {unquote(href)}")
     return count
 
 
@@ -101,10 +121,34 @@ def navigation(current):
         links.append(f'<a href="{filename}"{language}{active}>{title}</a>')
     return (
         '<header><a class="brand" href="index.html">HelixDraw</a>'
-        '<a href="api/helixdraw/index.html">Rust API</a>'
+        '<a href="api/index.html">Rust API</a>'
         f'<a href="{REPO}">GitHub</a></header>'
         '<div class="layout"><nav lang="zh-CN">' + "".join(links) + '</nav><main>'
     )
+
+
+def render_api_index(site):
+    """Provide the workspace index linked from rustdoc's help and settings pages."""
+    rows = []
+    for directory in (".", *WORKSPACE["members"]):
+        with (ROOT / directory / "Cargo.toml").open("rb") as manifest:
+            package = tomllib.load(manifest)["package"]
+        name = package["name"]
+        url = name.replace("-", "_") + "/index.html"
+        rows.append(f'<tr><td><a href="{url}"><code>{escape(name)}</code></a></td>'
+                    f'<td>{escape(package["description"])}</td></tr>')
+    document = (
+        '<!doctype html><html lang="en"><head><meta charset="utf-8">'
+        '<meta name="viewport" content="width=device-width, initial-scale=1">'
+        '<title>Rust API · HelixDraw</title><link rel="stylesheet" href="../guide.css"></head>'
+        '<body><header><a class="brand" href="../index.html">HelixDraw</a>'
+        f'<a href="{REPO}">GitHub</a></header><main><h1>Rust API</h1>'
+        '<p>Start with <code>helixdraw</code> to use all four components. '
+        'This reference includes the optional <code>png</code> feature.</p>'
+        '<div class="table"><table><thead><tr><th>Package</th><th>Purpose</th></tr></thead>'
+        '<tbody>' + "".join(rows) + '</tbody></table></div></main></body></html>\n'
+    )
+    (site / "api/index.html").write_text(document, encoding="utf-8", newline="\n")
 
 
 def render_guide(source, site):
@@ -155,6 +199,7 @@ def build():
         ], cwd=ROOT, check=True, env={**os.environ, "RUSTDOCFLAGS": "-D warnings -D missing-docs"})
         (stage / "doc").rename(site / "api")
         (site / "api/.lock").unlink(missing_ok=True)
+        render_api_index(site)
         area = subprocess.check_output(
             ["cargo", "run", "--locked", "--quiet", "--example", "area"], cwd=ROOT,
         )

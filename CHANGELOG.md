@@ -2,6 +2,8 @@
 
 ## Unreleased - ReleaseDate
 
+- Provide a five-package API index and check links throughout the generated
+  reference, including re-exports and source ranges.
 - Compare the rendered SVG and PDF with native PNG in Linux CI, including
   text bounds, clipping, gradients and group opacity. Check PDF text extraction.
 - Preserve bundled fonts when subset generation fails. Listing the font
