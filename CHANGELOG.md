@@ -2,6 +2,7 @@
 
 ## Unreleased - ReleaseDate
 
+- Draw the complete semicircle of a circular harpoon arrowhead.
 - Leave both arrow stacks unchanged when a two-ended insertion fails
   validation.
 - Reject non-finite gradient angles and fading parameters when validating IR

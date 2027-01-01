@@ -949,12 +949,12 @@ pub fn outline(t: &Tip) -> Vec<Cmd> {
                 P::new(c.x + k * rx, ry),
                 P::new(c.x, ry),
             ));
+            cmds.push(Cmd::Curve(
+                P::new(c.x - k * rx, ry),
+                P::new(-l, k * ry),
+                P::new(-l, 0.0),
+            ));
             if !half {
-                cmds.push(Cmd::Curve(
-                    P::new(c.x - k * rx, ry),
-                    P::new(-l, k * ry),
-                    P::new(-l, 0.0),
-                ));
                 cmds.push(Cmd::Curve(
                     P::new(-l, -k * ry),
                     P::new(c.x - k * rx, -ry),
@@ -965,8 +965,6 @@ pub fn outline(t: &Tip) -> Vec<Cmd> {
                     P::new(0.0, -k * ry),
                     P::new(0.0, 0.0),
                 ));
-            } else {
-                cmds.push(Cmd::Line(P::new(-l, 0.0)));
             }
             cmds.push(Cmd::Close);
         }
@@ -1582,5 +1580,29 @@ mod tests {
         let before = a.clone();
         assert!(push(&mut a, Arrow::Both, t, Some(Stop::Tip)).is_err());
         assert_eq!(a, before);
+    }
+
+    #[test]
+    fn circular_harpoon_keeps_both_upper_quadrants_and_closes_the_diameter() {
+        let tip = Tip {
+            length: 8.,
+            width: 6.,
+            harpoon: true,
+            ..defaults(TipKind::Circle, FRAME)
+        };
+        let shape = outline(&tip);
+        let [
+            Cmd::Move(front),
+            Cmd::Curve(_, _, top),
+            Cmd::Curve(_, _, back),
+            Cmd::Close,
+        ] = shape.as_slice()
+        else {
+            panic!("unexpected half ellipse: {shape:?}")
+        };
+        assert_eq!(
+            (*front, *top, *back),
+            (P::new(0., 0.), P::new(-4., 3.), P::new(-8., 0.))
+        );
     }
 }
