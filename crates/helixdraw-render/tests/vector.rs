@@ -378,3 +378,111 @@ fn fading_and_a_parent_clip_release_their_masks_before_the_next_fill() {
     let before_outer = after_fade.split_once("/ca 0.25").unwrap().0;
     assert!(before_outer.contains("/SMask /None"));
 }
+
+fn compound(style: Style, close_first: bool) -> Item {
+    let triangle = |x, closed| {
+        Subpath::new(
+            P::new(x, 2.),
+            vec![Seg::Line(P::new(x + 10., 2.)), Seg::Line(P::new(x, 12.))],
+            closed,
+        )
+    };
+    Item::Path {
+        subpaths: vec![triangle(0., close_first), triangle(40., true)],
+        style,
+    }
+}
+
+#[test]
+fn a_compound_path_lifts_the_pen_but_paints_only_one_fill() {
+    for close_first in [false, true] {
+        let shape = compound(
+            Style {
+                fill: Some(Paint::Solid(RED)),
+                stroke: Some(RED),
+                ..Style::default()
+            },
+            close_first,
+        );
+        let (s, p) = export(&[shape]);
+        let closes = 1 + usize::from(close_first);
+        let d = s.split_once(" d=\"").unwrap().1.split_once('"').unwrap().0;
+        assert_eq!(d.matches('M').count(), 2);
+        assert_eq!(d.matches('Z').count(), closes);
+        assert_eq!(s.matches("<path ").count(), 1);
+        assert_eq!(s.matches(r##"fill="#ff0000""##).count(), 1);
+        assert_eq!(p.lines().filter(|line| line.ends_with(" m")).count(), 2);
+        assert_eq!(p.lines().filter(|line| *line == "h").count(), closes);
+        assert_eq!(p.lines().filter(|line| *line == "B").count(), 1);
+    }
+}
+
+#[test]
+fn both_subpaths_reach_every_fill_effect_and_the_clip() {
+    let gradient = Paint::Shade {
+        top: RED,
+        bottom: BLUE,
+        angle: 0.,
+    };
+    let dots = Paint::Pattern {
+        tile: Tile::Dots,
+        color: RED,
+    };
+    let fade = Some(Fading::Side {
+        side: Side::East,
+        angle: 0.,
+    });
+    for (paint, fading) in [
+        (gradient, None),
+        (dots, None),
+        (Paint::Solid(RED), fade),
+        (gradient, fade),
+    ] {
+        let shape = compound(
+            Style {
+                fill: Some(paint),
+                fading,
+                ..Style::default()
+            },
+            false,
+        );
+        let (s, p) = export(&[shape]);
+        assert!(s.contains("M 40 -2"), "{paint:?}");
+        assert!(p.lines().any(|line| line == "40 2 m"), "{paint:?}");
+    }
+    let region = compound(
+        Style {
+            fillrule: FillRule::EvenOdd,
+            ..Style::default()
+        },
+        false,
+    );
+    let (s, p) = export(&[Item::Clip {
+        region: Box::new(region),
+        items: vec![painted(Paint::Solid(RED), None)],
+    }]);
+    assert!(s.contains("M 40 -2") && s.contains(r#"clip-rule="evenodd""#));
+    assert!(p.lines().any(|line| line == "40 2 m") && p.contains("W*\nn"));
+}
+
+#[test]
+fn both_dashed_pens_restart_at_the_second_subpath() {
+    let shape = compound(
+        Style {
+            stroke: Some(RED),
+            double: Some(BLUE),
+            core: Some(2.),
+            dash: Dash::of(&[8., 4.]),
+            dashphase: 3.,
+            ..Style::default()
+        },
+        false,
+    );
+    let (s, p) = export(&[shape]);
+    assert_eq!(s.matches("M 40 -2").count(), 2);
+    assert_eq!(s.matches(r#"stroke-dashoffset="3""#).count(), 2);
+    assert_eq!(p.lines().filter(|line| line.ends_with(" m")).count(), 4);
+    for op in ["40 2 m", "h", "S", "[8 4] 3 d"] {
+        assert_eq!(p.lines().filter(|line| *line == op).count(), 2, "{op}");
+    }
+}
