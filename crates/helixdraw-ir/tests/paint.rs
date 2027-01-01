@@ -100,3 +100,18 @@ fn a_stretched_dash_repeats_in_phase_on_both_passes_of_a_path() {
     );
     assert!(Dash::of(&[0., 2.]).is_none());
 }
+
+#[test]
+fn sample_straight_channels_midway_and_clamp_to_the_original_stops() {
+    let dark = Rgba::rgb(0., 0., 0.);
+    let light = Rgba::rgb(1., 0.5, 0.);
+    let paint = Paint::Shade {
+        top: dark,
+        bottom: light,
+        angle: 0.,
+    };
+    assert_eq!(paint.at(0.5), Rgba::rgb(0.5, 0.25, 0.));
+    assert_eq!(paint.at(-1.), dark);
+    assert_eq!(paint.at(2.), light);
+    assert_eq!(Paint::Solid(light).at(0.9), light);
+}
