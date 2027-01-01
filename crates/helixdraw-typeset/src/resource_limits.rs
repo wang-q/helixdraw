@@ -275,3 +275,71 @@ pub(crate) fn validate_input(
     }
     nodes.iter().try_for_each(|n| visit(n, 1, 1, remaining))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    use crate::node::Node;
+
+    #[test]
+    fn repeated_bold_faces_and_inactive_math_choices_spend_the_same_budget() {
+        let nodes = [Node::Pmb {
+            mclass: "mord".into(),
+            body: vec![Node::MathChoice {
+                display: vec![Node::Space],
+                text: vec![Node::Space],
+                script: vec![Node::Space],
+                scriptscript: vec![Node::Space],
+            }],
+        }];
+        // One parent and two copies of a five-node subtree.
+        let mut budget = 11;
+        validate_input(&nodes, &mut budget).unwrap();
+        assert_eq!(budget, 0);
+        let mut short = 10;
+        assert!(validate_input(&nodes, &mut short).is_err());
+    }
+
+    #[test]
+    fn both_vertical_stacks_and_dashed_rules_consume_output_budget() {
+        use crate::layout_box::VBoxChild;
+        use helixdraw_ir::layout::table::VerticalRule;
+        let rule = |h| LayoutBox {
+            content: BoxContent::Array {
+                cells: vec![],
+                horizontal: vec![(0., false)],
+                rule_thickness: 0.125,
+                vertical: vec![VerticalRule {
+                    x: 0.,
+                    y: 0.,
+                    height: h,
+                    dashed: true,
+                }],
+            },
+            ..LayoutBox::new_empty()
+        };
+        assert_eq!(output_cost(&rule(1.01)), Ok(3));
+        assert_eq!(output_cost(&rule(0.)), Ok(1));
+        assert!(
+            output_cost(&rule(f64::NAN))
+                .unwrap_err()
+                .contains("separator")
+        );
+        let stack = |h| {
+            crate::vbox::make_vbox(vec![
+                VBoxChild {
+                    kind: VBoxChildKind::Kern(10.),
+                    shift: 0.,
+                },
+                VBoxChild {
+                    kind: VBoxChildKind::Box(Box::new(rule(h))),
+                    shift: 0.,
+                },
+            ])
+        };
+        let max = MAX_LAYOUT_OUTPUT_ITEMS;
+        assert_eq!(output_cost(&stack((max - 1) as f64)), Ok(max));
+        assert!(validate_layout(&stack(max as f64)).is_err());
+    }
+}
