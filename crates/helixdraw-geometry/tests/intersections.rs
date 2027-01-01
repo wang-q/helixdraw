@@ -1,5 +1,8 @@
 //! Intersections and closest approaches reported to geometry clients.
-use helixdraw_geometry::{P, geom::meet};
+use helixdraw_geometry::{
+    P,
+    geom::{Seg, meet},
+};
 
 #[test]
 fn a_tangent_reports_one_contact_for_a_line_or_the_same_cubic() {
@@ -16,5 +19,102 @@ fn a_tangent_reports_one_contact_for_a_line_or_the_same_cubic() {
             distance
         );
         assert_eq!(line_hits, hits);
+    }
+}
+
+#[test]
+fn crossing_parameters_track_both_travel_directions_after_subdivision() {
+    let arch = Seg::Cubic {
+        p0: P::new(0., 0.),
+        c1: P::new(4., 4.),
+        c2: P::new(8., 4.),
+        p3: P::new(12., 0.),
+    };
+    let (a, b) = (P::new(12., 2.25), P::new(-12., 2.25));
+    // y = 12t(1-t) reaches 2.25 at t = 1/4 and 3/4.
+    for cut in [
+        Seg::Line { a, b },
+        Seg::Cubic {
+            p0: a,
+            c1: P::new(4., a.y),
+            c2: P::new(-4., a.y),
+            p3: b,
+        },
+    ] {
+        for (first, second, swap) in [(arch, cut, false), (cut, arch, true)] {
+            let mut seen = [false; 2];
+            meet::crossings(first, second, |t, u, point| {
+                let (along, across) = if swap { (u, t) } else { (t, u) };
+                let i = usize::from(point.x > 6.);
+                let x = [3., 9.][i];
+                assert!((along - x / 12.).abs() < 1e-6);
+                assert!((across - (12. - x) / 24.).abs() < 1e-6);
+                assert_eq!(point, P::new(x as f32, 2.25));
+                seen[i] = true;
+            })
+            .unwrap();
+            assert_eq!(seen, [true, true]);
+        }
+    }
+}
+
+#[test]
+fn closing_a_triangle_adds_only_the_missing_edge_to_the_intersection_set() {
+    use helixdraw_geometry::{geom::resolve, ir::Item};
+    let a = P::new(1., 2.);
+    let (b, c) = (P::new(7., 2.), P::new(7., 8.));
+    let cutter = Seg::Line {
+        a: P::new(1., 5.),
+        b: P::new(9., 5.),
+    };
+    for pts in [vec![a, b, c], vec![a, b, c, a]] {
+        let path = resolve(&Item::Line {
+            pts,
+            closed: true,
+            style: Default::default(),
+        })
+        .unwrap();
+        let sides = meet::segments(&path);
+        assert_eq!(sides.len(), 3);
+        let mut hits = Vec::new();
+        for edge in sides {
+            meet::crossings(edge, cutter, |t, u, p| hits.push((t, u, p))).unwrap();
+        }
+        assert_eq!(
+            hits,
+            [(0.5, 0.75, P::new(7., 5.)), (0.5, 0.375, P::new(4., 5.))]
+        );
+    }
+}
+
+#[test]
+fn a_shared_curve_span_is_distinguished_from_a_shared_endpoint() {
+    let point = |x| P::new(x, 1.);
+    let cubic = Seg::Cubic {
+        p0: point(0.),
+        c1: point(1.),
+        c2: point(2.),
+        p3: point(3.),
+    };
+    let line = |a, b| Seg::Line {
+        a: point(a),
+        b: point(b),
+    };
+    let mut hits = Vec::new();
+    meet::crossings(cubic, line(5., 3.), |t, u, p| hits.push((t, u, p))).unwrap();
+    assert_eq!(hits, [(1., 1., point(3.))]);
+    for other in [cubic, line(1., 2.)] {
+        let error = meet::crossings(cubic, other, |_, _, _| panic!()).unwrap_err();
+        assert!(error.contains("overlap"));
+    }
+    for other in [
+        line(0., 0.),
+        line(4., 6.),
+        Seg::Line {
+            a: P::new(6., 2.),
+            b: P::new(2., 2.),
+        },
+    ] {
+        meet::crossings(other, cubic, |_, _, _| panic!()).unwrap();
     }
 }
