@@ -369,4 +369,23 @@ mod tests {
             assert_eq!(bold.1, FontId::MainBold);
         }
     }
+
+    #[test]
+    fn only_math_mode_adds_the_italic_correction_in_an_explicit_face() {
+        let id = FontId::MathItalic;
+        let metrics = get_char_metrics(id, 'V' as u32).unwrap();
+        assert!(metrics.italic > 0.);
+        let place = |mode| {
+            let node = Node::Ord {
+                glyph: Glyph::new('V'),
+                mode,
+            };
+            layout_with_font(&node, id, &LayoutOptions::default())
+        };
+        let text = place(Mode::Text);
+        let math = place(Mode::Math);
+        assert_eq!(text.width, metrics.width);
+        assert_eq!(math.width, metrics.width + metrics.italic);
+        assert_eq!((text.height, text.depth), (math.height, math.depth));
+    }
 }
