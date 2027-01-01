@@ -1,6 +1,4 @@
-//! Drawing instructions in logical pixels, with the y axis pointing up.
-//! Each formula carries its own local geometry in em. A consumer can traverse
-//! items without a compiler, expression evaluator or typesetting engine.
+#![doc = include_str!("../README.md")]
 
 mod drawing;
 pub use drawing::{Drawing, check_text};

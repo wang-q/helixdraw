@@ -4,8 +4,11 @@ use crate::{Bounds, Item, font::Font};
 /// The frame includes any explicit cropping or padding.
 #[derive(Clone, Copy, Debug)]
 pub struct Drawing<'a> {
+    /// Top-level instructions in paint order, starting with the background.
     pub items: &'a [Item],
+    /// Supplied frame in logical pixels. Changing it does not move the items.
     pub bounds: Bounds,
+    /// The text font used during layout and measurement.
     pub font: &'a Font,
 }
 
@@ -16,7 +19,10 @@ impl Drawing<'_> {
     }
 }
 
-/// Drawing text must be representable in XML 1.0, including host-supplied labels.
+/// Check that text can be represented in XML 1.0.
+///
+/// Pass unescaped text. The first invalid character is reported by code point.
+/// This check does not require a font or verify that glyphs are available.
 pub fn check_text(text: &str) -> Result<(), String> {
     if let Some(ch) = text.chars().find(|&ch| {
         !matches!(ch, '\t' | '\n' | '\r' | ' '..='\u{fffd}' | '\u{10000}'..='\u{10ffff}')
