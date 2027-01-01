@@ -76,6 +76,8 @@ PDF 每厘米对应 60 个逻辑像素，第一页是 20 毫米 × 10 毫米，�
 文字形式选项作用于普通文字。数学公式沿用[已经排好的部件](TYPESETTING.md)。
 字体子集、轮廓和 PDF 都需要实际字形，默认 SVG 能显示的字符仍可能在这些入口报缺字。
 PDF 的等宽正文使用 Courier，只接受 ASCII。其他正文支持 TrueType 和 CFF 轮廓。
+如果指定的 OpenType 字体使用 CFF 轮廓，SVG 可用整份嵌入或转轮廓。取子集会报错，
+[字体测试](../crates/helixdraw-render/tests/svg.rs)用同一个 `Hello` 标签比较这三种情况。
 
 `to_svg` 和 `to_html` 是已核对图稿的简写，遇到非法 XML 字符或无效几何等错误会 panic。
 外部输入优先用返回 `Result` 的函数。`ir::check_text` 可以在构造标签时提前检查 XML 字符。

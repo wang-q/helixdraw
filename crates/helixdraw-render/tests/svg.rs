@@ -3,7 +3,7 @@ use helixdraw_render::{
     ir::{
         Anchor, Bounds, Drawing, FillRule, Item, P, Paint, PicCall, Rgba, SourceOrigin,
         Style,
-        font::{Cut, Face, Font},
+        font::{self, Cut, Face, Font},
     },
     svg::{self, SvgOptions},
 };
@@ -163,10 +163,7 @@ fn system_text_uses_the_requested_family_or_the_attached_cut() {
     ] {
         assert!(svg::to_svg(page(&[label("x", face, cut)])).contains(stack));
     }
-    let f = Font::from_bytes(helixdraw_render::ir::font::bytes(
-        Font::builtin_bold_italic(),
-    ))
-    .unwrap();
+    let f = Font::from_bytes(font::bytes(Font::builtin_bold_italic())).unwrap();
     let items = [label("test", Face::Ui, Cut::Plain)];
     let out = svg::to_svg(Drawing {
         font: &f,
@@ -315,4 +312,147 @@ fn explicit_fractional_width_overrides_only_the_multi_character_run() {
             .unwrap();
         assert!(line.contains(r#"textLength="126.5""#), "{line}");
     }
+}
+
+#[test]
+fn attached_bold_uses_the_files_own_slant_and_weight_without_overriding_mono() {
+    let read = |face| Font::from_bytes(font::bytes(face)).unwrap();
+    let items = [
+        label("abc", Face::Ui, Cut::Bold),
+        label("abc", Face::Mono, Cut::Bold),
+    ];
+    for (cut, name, attr) in [
+        (Font::builtin_italic(), "Arimo", r#"font-style="italic""#),
+        (Font::builtin_bold(), "Noto Sans SC", r#"font-weight="700""#),
+    ] {
+        let family = read(Font::builtin()).with_bold(read(cut));
+        let out = svg::to_svg(Drawing {
+            font: &family,
+            ..page(&items)
+        });
+        let mut runs = out.lines().filter(|line| line.contains("<text "));
+        let ui = runs.next().unwrap();
+        assert!(
+            ui.contains(&format!(r#"font-family="{name}, "#)) && ui.contains(attr),
+            "{ui}"
+        );
+        let mono = runs.next().unwrap();
+        assert!(mono.contains("Fira Mono") && !mono.contains(name), "{mono}");
+    }
+}
+
+#[test]
+fn identical_attached_font_files_share_the_same_embedded_rule() {
+    let load = || Font::from_bytes(font::bytes(Font::builtin())).unwrap();
+    let family = load().with_bold(load());
+    let items = [
+        label("A", Face::Ui, Cut::Plain),
+        label("B", Face::Ui, Cut::Bold),
+    ];
+    let view = Drawing {
+        font: &family,
+        ..page(&items)
+    };
+    for out in [
+        svg::to_svg_with_fonts(view).unwrap(),
+        svg::to_svg_with_subsets(view).unwrap(),
+    ] {
+        assert_eq!(out.matches("@font-face").count(), 1);
+        assert_eq!(out.matches(r#"font-family="HxsFont0""#).count(), 2);
+    }
+}
+
+#[test]
+fn every_cut_has_a_matching_embedded_family_and_a_distinct_outline() {
+    for face in [Face::Ui, Face::Serif, Face::Mono] {
+        let items = [Cut::Plain, Cut::Bold, Cut::Italic, Cut::BoldItalic]
+            .map(|cut| label("H", face, cut));
+        let view = page(&items);
+        for out in [
+            svg::to_svg_with_fonts(view).unwrap(),
+            svg::to_svg_with_subsets(view).unwrap(),
+        ] {
+            assert_eq!(out.matches("@font-face").count(), 4, "{face:?}");
+            assert_eq!(out.matches("font-style:italic").count(), 2);
+            let names = out
+                .split("font-family=\"")
+                .skip(1)
+                .map(|tail| tail.split_once('"').unwrap().0)
+                .collect::<std::collections::HashSet<_>>();
+            assert_eq!(names.len(), 4);
+            for name in names {
+                assert!(out.contains(&format!("font-family:{name};")), "{name}");
+            }
+        }
+        let paths =
+            svg::to_svg_with_options(view, SvgOptions { outline_text: true }).unwrap();
+        let shapes = paths
+            .split(" d=\"")
+            .skip(1)
+            .map(|tail| tail.split_once('"').unwrap().0)
+            .collect::<std::collections::HashSet<_>>();
+        assert_eq!(shapes.len(), 4, "{face:?}");
+    }
+}
+
+#[test]
+fn a_single_outlined_glyph_uses_the_supplied_face_and_ignores_spacing() {
+    let face = Font::from_bytes(font::bytes(Font::builtin_serif_bold())).unwrap();
+    let opt = SvgOptions { outline_text: true };
+    let built_in = [label("W", Face::Serif, Cut::Bold)];
+    let expected = svg::to_svg_with_options(page(&built_in), opt).unwrap();
+    let mut items = [label("W", Face::Ui, Cut::Plain)];
+    for width in [None, Some(90.)] {
+        let Item::Text { text_length, .. } = &mut items[0] else {
+            unreachable!()
+        };
+        *text_length = width;
+        let supplied = Drawing {
+            font: &face,
+            ..page(&items)
+        };
+        assert_eq!(svg::to_svg_with_options(supplied, opt).unwrap(), expected);
+    }
+}
+
+#[test]
+fn a_missing_glyph_in_a_later_clip_reaches_each_font_aware_export() {
+    let items = [
+        label("ASCII", Face::Ui, Cut::Plain),
+        clip(vec![label("树", Face::Ui, Cut::Plain)]),
+    ];
+    let view = page(&items);
+    let outline = SvgOptions { outline_text: true };
+    assert!(svg::to_svg(view).contains('树'));
+    for result in [
+        svg::to_svg_with_fonts(view),
+        svg::to_svg_with_subsets(view),
+        svg::to_svg_with_options(view, outline),
+        svg::to_html_with_options(view, "test", outline),
+    ] {
+        let err = result.unwrap_err();
+        assert!(err.contains("U+6811") && err.contains('树'), "{err}");
+    }
+}
+
+#[test]
+fn cff_can_be_embedded_whole_or_outlined_but_has_no_true_type_subset() {
+    let font = Font::from_bytes(include_bytes!("fixtures/cff-subset.otf")).unwrap();
+    let items = [label("Hello", Face::Ui, Cut::Plain)];
+    let view = Drawing {
+        font: &font,
+        ..page(&items)
+    };
+    let whole = svg::to_svg_with_fonts(view).unwrap();
+    assert!(
+        whole.contains("data:font/otf;base64,T1RUTw") && whole.contains(">Hello</text>")
+    );
+    let outlines =
+        svg::to_svg_with_options(view, SvgOptions { outline_text: true }).unwrap();
+    assert_eq!(outlines.matches("<use ").count(), 5);
+    assert!(!outlines.contains("<text"));
+    assert_eq!(
+        svg::to_svg_with_subsets(view).unwrap_err(),
+        "SVG subsetting requires TrueType outlines"
+    );
 }

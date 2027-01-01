@@ -1,4 +1,4 @@
-# PDF font fixture
+# SVG and PDF font fixture
 
 `cff-subset.otf` is a four-letter subset of Adobe's Source Han Sans SC
 Regular 2.004, distributed under the [SIL Open Font License 1.1](OFL.txt).
@@ -7,7 +7,8 @@ copyright, credit and license records. The renderer uses it only in tests.
 
 The built-in text fonts have TrueType outlines. This fixture exercises the
 other PDF embedding path, which extracts a bare `CFF ` table from OpenType.
-It covers `Hello` and deliberately lacks `x` so tests can detect accidental
+SVG can embed the entire file or use its outlines. Its TrueType subset
+writer rejects this fixture. The font covers `Hello` and deliberately lacks `x` so tests can detect accidental
 fallback to a different font.
 
 To reproduce the fixture, start with the original `SourceHanSansSC-Regular.otf`
