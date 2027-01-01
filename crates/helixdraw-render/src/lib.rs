@@ -1,23 +1,4 @@
-//! Write resolved drawings as SVG, HTML or PDF. The `png` feature also
-//! enables raster layers, PNG output and terminal previews.
-//!
-//! Use the same frame and font for each output. The drawing borrows the items.
-//!
-//! ```
-//! use helixdraw_render::{ir::{Bounds, Drawing, Item, P, Style, font::Font}, pdf, svg};
-//!
-//! let items = [Item::Circle {
-//!     center: P::new(8., 8.), r: 4., style: Style::default(),
-//! }];
-//! let page = Drawing {
-//!     items: &items,
-//!     bounds: Bounds { min: P::new(0., 0.), max: P::new(16., 16.) },
-//!     font: Font::builtin(),
-//! };
-//! assert!(svg::to_svg(page).contains("<circle"));
-//! assert!(pdf::to_pdf(page)?.starts_with(b"%PDF"));
-//! # Ok::<(), String>(())
-//! ```
+#![doc = include_str!("../README.md")]
 
 use font::{Cut, Face, Font};
 use helixdraw_geometry::scatter::ClipBounds;
