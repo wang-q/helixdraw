@@ -225,8 +225,23 @@ Cargo 可能复用同一临时注册表先前解开的源码。把 `CARGO_TARGET
 ## 发布与恢复
 
 五个包共用一个版本和一个 `vX.Y.Z` 标签。维护者在干净的 `main` 上完成[本地核对](#本地核对)和
-[归档检查](#归档与版本)，确认已安装 `cargo-release`，有仓库推送权限和 crates.io 发布权限。
-第一次从这台机器上传时，先用 `cargo login` 登录 crates.io。
+[归档检查](#归档与版本)，用 `cargo-release` 提交并推送版本标签。
+[发布工作流](../.github/workflows/publish.yml)从标签提交上传五个包，逐包验证后创建 GitHub Release。
+
+### 发布权限
+
+在 [GitHub Environments](https://github.com/wang-q/helixdraw/settings/environments) 核对
+`crates-io` 环境，只允许类型为 `Tag` 的 `v*`。五个包各有一条
+[Trusted Publishing](https://crates.io/docs/trusted-publishing) 配置。
+在 [helixdraw](https://crates.io/crates/helixdraw/settings)、
+[helixdraw-ir](https://crates.io/crates/helixdraw-ir/settings)、
+[helixdraw-geometry](https://crates.io/crates/helixdraw-geometry/settings)、
+[helixdraw-typeset](https://crates.io/crates/helixdraw-typeset/settings) 和
+[helixdraw-render](https://crates.io/crates/helixdraw-render/settings) 的设置中，
+仓库均填 `wang-q/helixdraw`，工作流文件名填 `publish.yml`，环境填 `crates-io`。
+
+只有上传任务申请 `id-token: write`。同一份短期凭据可上传这五个包，无需在 GitHub 保存本机令牌。
+修改仓库名、工作流文件名或环境名时，逐包核对授权。
 
 ### 确定版本和标签
 
@@ -255,59 +270,42 @@ git ls-remote --exit-code --tags origin "refs/tags/$tag" "refs/tags/$tag^{}"
 若推送中断，先核对本地提交、标签和远端状态。确认只缺推送时，用 `git push --atomic origin main "$tag"`
 补齐。若同名标签指向不同提交，先排查差异，保留原标签。
 
-### 上传到 crates.io
+### 上传与核对
 
-在同一份干净的发布提交上预演上传。Cargo 先将整批包放进临时注册表，逐一验证包间依赖。
-确认五个包都通过后，再运行第二条命令。Cargo 按依赖顺序上传，根包 `helixdraw` 最后上传。
+在 [Actions](https://github.com/wang-q/helixdraw/actions/workflows/publish.yml) 查看同一标签的三个任务。
 
-```sh
-cargo publish --workspace --locked --dry-run
-cargo publish --workspace --locked
-```
+| 任务 | 执行内容 |
+| --- | --- |
+| `verify` | 运行发布脚本测试、工作区全特性测试并打包五个 crate |
+| `publish` | 核对当前远端标签、工作区版本、精确依赖和更新记录，检查已有归档。只在有缺失版本时认证，按依赖顺序上传缺少的包 |
+| `release` | 等待索引同步，核对五份归档，用该版本的更新记录创建 GitHub Release。已存在的说明保持原样 |
 
-### 上传中断时
-
-一次上传可能只完成了部分包。在原标签对应的干净提交上，运行下节的[发布检查](#创建-github-release)，
-日志会逐个列出通过和失败的包。再到 crates.io 核对
-[`helixdraw-ir`](https://crates.io/crates/helixdraw-ir)、
-[`helixdraw-geometry`](https://crates.io/crates/helixdraw-geometry)、
-[`helixdraw-typeset`](https://crates.io/crates/helixdraw-typeset)、
-[`helixdraw-render`](https://crates.io/crates/helixdraw-render) 和
-[`helixdraw`](https://crates.io/crates/helixdraw) 的目标版本。遇到超时或索引尚未同步，稍后再查。
-
-五个包都缺时，重跑整批上传。若只缺写出包和根包，可一起补发。
-
-```sh
-cargo publish --locked -p helixdraw-render -p helixdraw
-```
-
-仅因断网中断时，保留原版本和标签，跳过已经上传的包。若已发布的内容需要更改，
-由维护者确定新版本，按同一流程发布整批包。
-
-### 创建 GitHub Release
-
-上传后可在本地用 Python 3.11 或更新版本和 `curl` 运行[发布检查](../tools/release.py)。
+在原标签的干净工作区，可用 Python 3.11 或更新版本和 `curl` 运行同一份[只读检查](../tools/release.py)。
 `tag` 沿用[确定版本和标签](#确定版本和标签)时取得的值。
 
 ```sh
-python3 tools/release.py "$tag"
+python3 -B tools/release.py "$tag" --probe
+python3 -B tools/release.py "$tag"
 ```
 
-脚本检查当前提交、工作区版本、精确依赖和更新记录。对每个包，从 crates.io 索引读取版本和 SHA-256，
-检查该版本未撤回，下载归档并比对校验值、包名、版本、仓库路径和提交号。
-五个包都来自标签指向的干净提交时，标准输出才会给出该版本的发布说明。
+第一条命令列出待上传的包。例如，前三个子包已上传时，输出包含
+`packages=helixdraw-render helixdraw`。五个包齐全时输出 `publish=false`。
+第二条命令要求五个包都已发布且未撤回，按索引中的 SHA-256 验证归档，核对包名、版本、
+仓库路径和干净提交号。全部通过后才输出发布说明。
 
-[GitHub Release 工作流](../.github/workflows/publish.yml)只接受手动触发。推送标签时，
-crates.io 上的包可能还不齐。上传完成后，在 Actions → GitHub Release → Run workflow 中选择
-`main`，填入已有标签，或在仓库根目录用 GitHub CLI 执行下面的命令。
+### 上传中断时
+
+网络中断或注册表暂时不可用时，保留原提交和标签。在原运行中选择 `Re-run failed jobs`。
+`publish` 会重新检查五个包。若服务器已收到全部上传，重跑会跳过认证和上传。
+只有 `release` 失败时，重跑该任务即可。若没有可重跑的记录，可从原标签手动启动。
 
 ```sh
-gh workflow run publish.yml --ref main -f tag="$tag"
+gh workflow run publish.yml --ref "$tag"
 ```
 
-工作流从标签检出源码，运行同一份检查和全特性测试。只有创建发布页的任务有 `contents: write` 权限。
-它再次确认远端标签仍指向已核对的提交。已有发布页时保留原说明。检查或网络连接失败后可用同一标签重跑，
-整个工作流都不会向 crates.io 上传包。
+手动启动使用标签中的工作流。旧标签不会获得新版流程。
+索引读取失败、标签移动、版本已撤回、校验值或提交号不符时，工作流停止。先核对原标签和注册表，
+不要移动标签或覆盖已发布的包。若源码需要修改，由维护者确定新版本。
 
 ## 字体
 

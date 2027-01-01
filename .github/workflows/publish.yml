@@ -1,62 +1,83 @@
-name: GitHub Release
+name: Publish HelixDraw
 on:
+  push:
+    tags: ['v*']
   workflow_dispatch:
-    inputs:
-      tag:
-        description: Existing vX.Y.Z tag after all five crates are on crates.io
-        type: string
-        required: true
 
 permissions:
   contents: read
 
 concurrency:
-  group: release-${{ inputs.tag }}
+  group: publish-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  TAG: ${{ github.ref_name }}
 
 jobs:
   verify:
-    if: github.repository == 'wang-q/helixdraw' && github.ref == 'refs/heads/main'
+    if: github.repository == 'wang-q/helixdraw' && github.ref_type == 'tag' && github.event.deleted != true
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    outputs:
-      commit: ${{ steps.check.outputs.commit }}
-      notes: ${{ steps.check.outputs.notes }}
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: refs/tags/${{ inputs.tag }}
-          fetch-depth: 0
           persist-credentials: false
-      - name: Verify the tag, changelog and five registry archives
-        id: check
-        env:
-          TAG: ${{ inputs.tag }}
-        run: |
-          python3 -B tools/release.py "$TAG" > "$RUNNER_TEMP/notes.md"
-          echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
-          echo "notes=$(jq -Rs . "$RUNNER_TEMP/notes.md")" >> "$GITHUB_OUTPUT"
+      - run: python3 -B -m unittest discover -s tools -p test_release.py
       - run: cargo test --locked --workspace --all-features
+      - run: cargo package --locked --workspace
 
-  release:
+  publish:
     needs: verify
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 20
+    environment: crates-io
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      # A rerun must probe the registry again, even if verification already passed.
+      - name: Check the tag and registry
+        id: registry
+        run: python3 -B tools/release.py "$TAG" --probe >> "$GITHUB_OUTPUT"
+      - name: Authenticate with crates.io
+        if: steps.registry.outputs.publish == 'true'
+        id: auth
+        uses: rust-lang/crates-io-auth-action@3268eb413133e2960fa4ae0e963ca76380c54cd9 # v1.0.6
+      - name: Upload only the missing workspace crates
+        if: steps.registry.outputs.publish == 'true'
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}
+          PACKAGES: ${{ steps.registry.outputs.packages }}
+        run: |
+          read -ra packages <<< "$PACKAGES"
+          test "${#packages[@]}" -gt 0
+          args=()
+          for name in "${packages[@]}"; do args+=(-p "$name"); done
+          cargo publish --locked --registry crates-io "${args[@]}"
+
+  release:
+    needs: publish
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
     permissions:
       contents: write
     steps:
-      - name: Create the release once and preserve existing notes
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Verify all five registry archives and prepare release notes
+        run: python3 -B tools/release.py "$TAG" > "$RUNNER_TEMP/notes.md"
+      - name: Create the GitHub Release if missing
         env:
           GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-          TAG: ${{ inputs.tag }}
-          COMMIT: ${{ needs.verify.outputs.commit }}
-          NOTES: ${{ fromJSON(needs.verify.outputs.notes) }}
         run: |
-          current=$(gh api "repos/$GH_REPO/commits/refs/tags/$TAG" --jq .sha)
-          if [[ "$current" != "$COMMIT" ]]; then
-            echo "The remote tag $TAG no longer points to $COMMIT" >&2
-            exit 1
-          fi
-          if ! gh release view "$TAG" --json url --jq .url; then
-            printf '%s' "$NOTES" | gh release create "$TAG" --verify-tag --title "$TAG" --notes-file -
+          tags=$(gh api --paginate 'repos/{owner}/{repo}/releases?per_page=100' --jq '.[].tag_name')
+          if ! grep -Fxq -- "$TAG" <<< "$tags"; then
+            gh release create "$TAG" --verify-tag --title "$TAG" --notes-file "$RUNNER_TEMP/notes.md"
           fi

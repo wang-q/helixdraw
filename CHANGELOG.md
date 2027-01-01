@@ -2,6 +2,10 @@
 
 ## Unreleased - ReleaseDate
 
+- Publish all five crates from a version tag through GitHub Actions using
+  Trusted Publishing. On retry, verify existing archives and upload only
+  the missing packages before creating the GitHub Release.
+
 ## 0.1.0 - 2027-01-01
 
 - Show how to install the default and PNG-enabled crates.io releases,

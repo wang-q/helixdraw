@@ -1,15 +1,16 @@
 """Exercise the release checks without uploading or fetching crates."""
-from contextlib import redirect_stderr
+from contextlib import redirect_stderr, redirect_stdout
 from hashlib import sha256
 from io import BytesIO, StringIO
 import json
 import subprocess
 import tarfile
+import tomllib
 import unittest
 from unittest.mock import patch
 
 import release
-from check_features import SIBLINGS
+from check_features import ROOT, SIBLINGS
 
 
 VERSION = "1.2.3"
@@ -116,3 +117,74 @@ class ReleaseTests(unittest.TestCase):
             with self.subTest(output=output), patch.object(release, "git", side_effect=output):
                 with self.assertRaisesRegex(SystemExit, "HEAD"):
                     release.release_commit("v1.2.3")
+
+    def test_a_moved_remote_tag_blocks_a_rerun(self):
+        ref = "refs/tags/v1.2.3"
+        annotated = f"{'b' * 40}\t{ref}\n{COMMIT}\t{ref}^{{}}"
+        for refs in [f"{COMMIT}\t{ref}", annotated]:
+            with patch.object(release, "git", side_effect=[COMMIT, COMMIT, "", refs]):
+                self.assertEqual(release.release_commit("v1.2.3"), COMMIT)
+        with patch.object(release, "git", side_effect=[COMMIT, COMMIT, "", f"{'c' * 40}\t{ref}"]):
+            with self.assertRaisesRegex(SystemExit, "remote tag"):
+                release.release_commit("v1.2.3")
+
+    def test_only_cargo_release_disables_local_uploads(self):
+        self.assertIs(tomllib.loads((ROOT / "release.toml").read_text())["publish"], False)
+        for package in release.workspace().values():
+            self.assertIn(package["publish"], [None, ["crates-io"]])
+
+    def test_probe_selects_only_missing_crates_after_an_interruption(self):
+        for missing in (list(SIBLINGS), ["helixdraw-render", "helixdraw"], ["helixdraw"], []):
+            files = {}
+            for name in SIBLINGS:
+                files.update(self.registry(name, vers="1.2.2" if name in missing else VERSION))
+            with (self.subTest(missing=missing),
+                  patch.object(release, "download", side_effect=files.__getitem__),
+                  redirect_stderr(StringIO())):
+                self.assertEqual(release.check_registry(VERSION, COMMIT, probe=True), missing)
+
+    def test_probe_output_cannot_fall_back_to_the_entire_workspace(self):
+        for missing, expected in [
+            ([], "publish=false\n"),
+            (["helixdraw-render", "helixdraw"], "publish=true\npackages=helixdraw-render helixdraw\n"),
+        ]:
+            with (patch.object(release, "release_notes", return_value="Notes"),
+                  patch.object(release, "release_commit", return_value=COMMIT),
+                  patch.object(release, "check_registry", return_value=missing) as check,
+                  redirect_stdout(StringIO()) as out):
+                release.main("v1.2.3", probe=True)
+                self.assertTrue(check.call_args.kwargs["probe"])
+                self.assertEqual(out.getvalue(), expected)
+
+    def test_probe_refuses_unknown_or_inconsistent_registry_state(self):
+        files = {}
+        for name in SIBLINGS:
+            files.update(self.registry(name, vers="1.2.2"))
+        url = "https://index.crates.io/he/li/helixdraw"
+        old = files[url]
+        for data in (b"", b"{", b"{}", old + b"\n" + old, old.replace(b"helixdraw", b"other"),
+                     self.registry("helixdraw", yanked=True)[url],
+                     self.registry("helixdraw", cksum="0" * 64)[url],
+                     self.registry("helixdraw", vers="1.2.2", cksum="bad")[url]):
+            files[url] = data
+            with (self.subTest(data=data), patch.object(release, "download", files.__getitem__),
+                  self.assertRaisesRegex(SystemExit, "helixdraw 1.2.3")):
+                release.check_registry(VERSION, COMMIT, probe=True)
+
+    def test_release_waits_for_the_last_archive_and_never_reuploads(self):
+        pending = self.registry("helixdraw", vers="1.2.2")["https://index.crates.io/he/li/helixdraw"]
+        files = {}
+        for name in SIBLINGS:
+            files.update(self.registry(name))
+        url = "https://index.crates.io/he/li/helixdraw"
+        with (patch.object(release.time, "sleep") as sleep, redirect_stderr(StringIO()),
+              patch.object(release, "download", side_effect=files.__getitem__) as download):
+            final = files[url]
+            files[url] = pending
+            sleep.side_effect = lambda _: files.update({url: final})
+            self.assertEqual(release.check_registry(VERSION, COMMIT), [])
+            self.assertEqual(download.call_count, 11)
+            files[url] = pending
+            sleep.side_effect = None
+            with self.assertRaisesRegex(SystemExit, "helixdraw 1.2.3"):
+                release.check_registry(VERSION, COMMIT)

@@ -1,11 +1,15 @@
-"""Verify a HelixDraw tag against crates.io and print its GitHub release notes."""
+"""Find missing workspace crates or verify the complete release before printing notes."""
+import argparse
 from hashlib import sha256
 from io import BytesIO
 import json
+from pathlib import Path
 import re
 import subprocess
 import sys
 import tarfile
+from tempfile import TemporaryDirectory
+import time
 import tomllib
 
 from check_features import ROOT, SIBLINGS, check_workspace, workspace
@@ -29,16 +33,26 @@ def git(*args):
 
 
 def release_commit(tag):
-    commit = git("rev-parse", "--verify", f"refs/tags/{tag}^{{commit}}")
+    ref = f"refs/tags/{tag}"
+    commit = git("rev-parse", "--verify", f"{ref}^{{commit}}")
     if git("rev-parse", "HEAD") != commit or git("status", "--porcelain", "-uno"):
         raise SystemExit(f"Expected a clean HEAD at {tag}")
+    remote = git("ls-remote", "--exit-code", "origin", ref, ref + "^{}")
+    refs = {name: sha for sha, name in (line.split() for line in remote.splitlines())}
+    if refs.get(ref + "^{}", refs.get(ref)) != commit:
+        raise SystemExit("Checkout does not match the current remote tag")
     return commit
 
 
 def download(url):
-    return subprocess.check_output([
-        "curl", "-q", "-fsSL", "--retry", "3", "--retry-all-errors", "--max-time", "30", url,
-    ])
+    # Retrying into a pipe would keep the partial bytes from a previous attempt.
+    with TemporaryDirectory() as tmp:
+        path = Path(tmp) / "download"
+        subprocess.run([
+            "curl", "-q", "-fsSL", "--retry", "3", "--retry-all-errors", "--max-time", "30",
+            "--output", path, url,
+        ], check=True)
+        return path.read_bytes()
 
 
 def check_archive(name, version, commit, data):
@@ -53,12 +67,25 @@ def check_archive(name, version, commit, data):
         raise ValueError(f"Expected sources from {path or '.'} at clean commit {commit}")
 
 
+class MissingVersion(ValueError):
+    """A valid, nonempty index does not yet list this version."""
+
+
 def check_package(name, version, commit):
     index = download(f"https://index.crates.io/{name[:2]}/{name[2:4]}/{name}")
-    entries = map(json.loads, index.splitlines())
-    entry = next((row for row in entries if row["name"] == name and row["vers"] == version), None)
-    if entry is None:
-        raise ValueError("Version not in the crates.io index yet")
+    entries = {}
+    for row in map(json.loads, index.splitlines()):
+        if (not isinstance(row, dict) or row.get("name") != name
+                or not isinstance(row.get("vers"), str) or not row["vers"] or row["vers"] in entries
+                or not isinstance(row.get("yanked"), bool)
+                or not isinstance(row.get("cksum"), str) or not re.fullmatch("[0-9a-f]{64}", row["cksum"])):
+            raise ValueError("Invalid crates.io index")
+        entries[row["vers"]] = row
+    if not entries:
+        raise ValueError("Empty crates.io index")
+    if version not in entries:
+        raise MissingVersion("Version not in the crates.io index yet")
+    entry = entries[version]
     if entry["yanked"]:
         raise ValueError("Version has been yanked")
     data = download(f"https://static.crates.io/crates/{name}/{name}-{version}.crate")
@@ -67,30 +94,49 @@ def check_package(name, version, commit):
     check_archive(name, version, commit, data)
 
 
-def check_registry(version, commit):
-    # Report all failures together so an interrupted upload can be resumed by package.
-    failures = []
-    for name in SIBLINGS:
-        try:
-            check_package(name, version, commit)
-        except (ValueError, KeyError, tarfile.TarError, subprocess.CalledProcessError) as error:
-            failures.append(f"{name} {version}: {error}")
-        else:
-            print(f"Verified {name} {version} at {commit}", file=sys.stderr)
-    if failures:
-        raise SystemExit("\n".join(failures))
+def check_registry(version, commit, *, probe=False):
+    # After publishing, wait only for the indexes that haven't caught up yet.
+    pending = list(SIBLINGS)
+    for delay in ((0,) if probe else (0, 2, 4, 8, 16, 30)):
+        if delay:
+            time.sleep(delay)
+        missing, failures = [], []
+        for name in pending:
+            try:
+                check_package(name, version, commit)
+            except MissingVersion:
+                missing.append(name)
+            except (ValueError, KeyError, tarfile.TarError, subprocess.CalledProcessError) as error:
+                failures.append(f"{name} {version}: {error}")
+            else:
+                print(f"Verified {name} {version} at {commit}", file=sys.stderr)
+        if failures:
+            raise SystemExit("\n".join(failures))
+        if probe or not missing:
+            return missing
+        pending = missing
+    raise SystemExit("\n".join(f"{name} {version}: not visible in the index" for name in pending))
 
 
-def main(tag):
+def main(tag, *, probe=False):
     members = workspace()
     check_workspace(members)
     version = members["helixdraw"]["version"]
     notes = release_notes(tag, version, (ROOT / "CHANGELOG.md").read_text(encoding="utf-8"))
-    check_registry(version, release_commit(tag))
-    print(notes)
+    missing = check_registry(version, release_commit(tag), probe=probe)
+    if probe:
+        if missing:
+            print("publish=true")
+            print("packages=" + " ".join(missing))
+        else:
+            print("publish=false")
+    else:
+        print(notes)
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 2:
-        raise SystemExit("Usage: python3 tools/release.py vX.Y.Z")
-    main(sys.argv[1])
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("tag")
+    parser.add_argument("--probe", action="store_true", help="List the crates that still need uploading")
+    args = parser.parse_args()
+    main(args.tag, probe=args.probe)
