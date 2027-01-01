@@ -158,3 +158,47 @@ impl Table {
         baseline
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn missing_specs_center_the_cell_and_a_short_row_omits_later_rules() {
+        let columns = [
+            Column::Rule { dashed: false },
+            Column::Cell {
+                anchor: Anchor::East,
+                before: None,
+                after: None,
+            },
+            Column::Rule { dashed: true },
+        ];
+        let mut table = Table::new(&[8., 10.], columns.into_iter(), 1., false, 2.);
+        assert_eq!(table.cell_x(0, 2.), 6.);
+        assert_eq!(table.cell_x(1, 4.), 13.);
+        assert_eq!(table.width, 20.);
+        table.rules(std::iter::empty(), 3.);
+        let line = LineExtents { up: 2., down: 1. };
+        assert_eq!(table.row(0, line, 0., 0., 0.), 2.);
+        assert_eq!(table.vertical.len(), 1);
+        assert_eq!(table.row(2, line, 0., 0., 0.), 5.);
+        assert_eq!(table.vertical.len(), 3);
+        assert_eq!(table.vertical[2].x, 9.);
+        assert_eq!(table.vertical[2].y, 3.);
+        assert!(table.vertical[2].dashed);
+    }
+
+    #[test]
+    fn an_empty_table_allocates_no_padding_or_separators() {
+        let t = Table::new(
+            &[],
+            [Column::Rule { dashed: true }].into_iter(),
+            2.,
+            true,
+            1.,
+        );
+        assert_eq!(t.width, 0.);
+        assert!(t.columns.is_empty() && t.separators.is_empty());
+    }
+}
