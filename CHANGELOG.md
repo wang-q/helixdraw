@@ -2,6 +2,7 @@
 
 ## Unreleased - ReleaseDate
 
+- Document all resolved formula nodes, text changes and fragment spacing.
 - Describe geometry units, projection order, mark placement, arrow sizes and
   scatter bounds in the API reference.
 - Explain the coordinate frames, font choices, measurements and marker

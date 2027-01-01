@@ -16,10 +16,15 @@ use helixdraw_ir::{
 /// Host font and column geometry in logical pixels.
 #[derive(Clone, Copy)]
 pub struct Options<'a> {
+    /// Base text font. The same font should be available to the output writer.
     pub font: &'a Font,
+    /// Default text family, restored by [`FontChange::Normal`].
     pub face: Face,
+    /// Initial weight and slant for text runs.
     pub cut: Cut,
+    /// Base em size in logical pixels.
     pub size: f32,
+    /// Ink for text, formulas, rules and list markers.
     pub color: Rgba,
     /// Available width in logical pixels. Use `None` for natural width.
     pub width: Option<f32>,
@@ -30,38 +35,57 @@ pub struct Options<'a> {
 /// A change in the surrounding text face, scoped to its children.
 #[derive(Clone, Copy)]
 pub enum FontChange {
+    /// Select bold weight, keeping the current slant.
     Bold,
+    /// Select regular weight, keeping the current slant.
     Medium,
+    /// Select the italic cut at the current weight.
     Italic,
+    /// Select the upright cut at the current weight.
     Upright,
+    /// Toggle italic, including inside an already emphasized run.
     Emphasis,
+    /// Return to the default family with plain weight and slant.
     Normal,
+    /// Switch families without changing weight or slant.
     Family(Face),
 }
 
 /// Which baseline of a child box sits on the parent's baseline.
 #[derive(Clone, Copy)]
 pub enum Baseline {
+    /// Align the first row or line with the parent baseline.
     Top,
+    /// Place the box center a quarter em above the parent baseline.
     Center,
+    /// Align the last row or line with the parent baseline.
     Bottom,
 }
 
 /// A resolved fragment. Text is literal and formulas contain layout nodes.
 /// Parbox widths and extra line or row gaps are in em.
 pub enum Part<'a> {
+    /// Literal text, with ordinary spaces providing word boundaries.
     Text(&'a str),
+    /// Insert a formula as a single inline box.
     Math {
         /// Label retained in the output item, never parsed during layout.
         source: &'a str,
+        /// Initial math style used to lay out this formula.
         style: MathStyle,
         /// Resolved symbols and structures that determine the visible formula.
         body: Vec<Node>,
     },
+    /// Apply a local text style to the nested parts.
     Styled(FontChange, Vec<Self>),
+    /// Keep the contents on one line. Explicit breaks, paragraph boundaries
+    /// and lists directly inside the box cause an error.
     Mbox(Vec<Self>),
+    /// Lay out a list on separate lines with room for the markers.
     List {
+        /// Use automatic numbering when true, bullets otherwise.
         numbered: bool,
+        /// Each entry holds the parts of one list item, in reading order.
         items: Vec<Vec<Self>>,
     },
     /// A text table with optional solid rules and ragged rows.
@@ -72,21 +96,29 @@ pub enum Part<'a> {
         rows: Vec<TableRow<'a>>,
         /// One count per row boundary, including the top and bottom (rows.len() + 1).
         rules: &'a [usize],
+        /// Which part of the table to align with the surrounding text.
         baseline: Baseline,
     },
+    /// Wrap a left-aligned paragraph inside an inline box.
     Parbox {
+        /// Alignment of the wrapped block with the parent baseline.
         baseline: Baseline,
+        /// Positive finite column width in em, independent of [`Options::width`].
         width: f32,
+        /// Contents laid out using the surrounding text style.
         body: Vec<Self>,
     },
     /// Start another line with this much extra vertical space in em.
     Break(f32),
+    /// End the paragraph without adding extra vertical space.
     Paragraph,
 }
 
 /// A ragged row with optional extra space below it, in em.
 pub struct TableRow<'a> {
+    /// One sequence of parts per cell, starting in the first data column.
     pub cells: Vec<Vec<Part<'a>>>,
+    /// Signed change to the gap after this row, in em.
     pub gap: f32,
 }
 
