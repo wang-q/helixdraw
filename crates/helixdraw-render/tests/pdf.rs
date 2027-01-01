@@ -227,7 +227,8 @@ fn only_translucent_images_get_an_alpha_plane() {
         line.trim_start().starts_with("/SMask ") && line.ends_with(" 0 R")
     });
     assert_eq!(masks.count(), 1);
-    assert!(s.contains("/Interpolate true") && s.contains("/Filter /FlateDecode"));
+    assert!(s.contains("/Interpolate true"));
+    assert_eq!(s.matches("/Filter /FlateDecode").count(), 2);
     assert!(
         pdf::to_pdf_with_rasters(fig, &[(1, &opaque)])
             .unwrap_err()
@@ -503,4 +504,45 @@ fn nonfinite_text_line_and_gradient_values_fail_on_a_valid_page() {
             "{item:?}: {error}"
         );
     }
+}
+
+#[cfg(feature = "png")]
+#[test]
+fn noisy_opaque_image_keeps_raw_rgb() {
+    use helixdraw_render::png::{self, Layer};
+    let bounds = Bounds {
+        min: P::new(0., 0.),
+        max: P::new(64., 64.),
+    };
+    let view = Drawing {
+        bounds,
+        ..page(&[])
+    };
+    // Repeatable RGB noise is larger after deflation. No alpha plane is needed.
+    let mut seed = 42u32;
+    let mut rgba = Vec::with_capacity(64 * 64 * 4);
+    for _ in 0..4096 {
+        seed ^= seed << 13;
+        seed ^= seed >> 17;
+        seed ^= seed << 5;
+        rgba.extend([seed as u8, (seed >> 8) as u8, (seed >> 16) as u8, 255]);
+    }
+    let input = Layer::Raster {
+        bounds,
+        width: 64,
+        height: 64,
+        rgba: &rgba,
+    };
+    let raster = png::rasterize(view.font, bounds, 1, &[input]).unwrap();
+    let bytes = pdf::to_pdf_with_rasters(view, &[(0, &raster)]).unwrap();
+    let doc = String::from_utf8_lossy(&bytes);
+    assert!(!doc.contains("/FlateDecode") && !doc.contains("/SMask"));
+    assert!(doc.contains("/Length 12288"));
+    let expected: Vec<_> = rgba
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .flat_map(|&[r, g, b, _]| [r, g, b])
+        .collect();
+    assert!(bytes.windows(expected.len()).any(|data| data == expected));
 }
