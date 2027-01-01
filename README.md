@@ -60,14 +60,17 @@ cargo run --locked --example area > out/area.svg
 
 ## Choose a crate
 
-The root crate re-exports all four components. Each can also be used on its own.
+The root crate re-exports all four components. The package links below
+lead to runnable examples using the individual crates. For a standalone
+typesetting project, depend on both `helixdraw-typeset` and `helixdraw-ir`
+to construct the font, color and style inputs.
 
 | Module | Package | Responsibility |
 | --- | --- | --- |
-| `ir` | `helixdraw-ir` | Drawing instructions, fonts, metrics and borrowed pages |
-| `geometry` | `helixdraw-geometry` | Paths, arrowheads, projection and ink bounds |
-| `typeset` | `helixdraw-typeset` | Paragraphs, lists, tables and mathematical layout |
-| `render` | `helixdraw-render` | SVG, HTML, PDF and optional raster output |
+| `ir` | [`helixdraw-ir`](crates/helixdraw-ir/README.md) | Drawing instructions, fonts, metrics and borrowed pages |
+| `geometry` | [`helixdraw-geometry`](crates/helixdraw-geometry/README.md) | Paths, arrowheads, projection and ink bounds |
+| `typeset` | [`helixdraw-typeset`](crates/helixdraw-typeset/README.md) | Paragraphs, lists, tables and mathematical layout |
+| `render` | [`helixdraw-render`](crates/helixdraw-render/README.md) | SVG, HTML, PDF and optional raster output |
 
 Enable the `png` feature on `helixdraw` or `helixdraw-render` for
 `render::png` and `render::terminal`. Terminal preview rejects formulas.
@@ -84,4 +87,6 @@ The code is distributed under the [MIT license](LICENSE). Each crate with
 code adapted from RaTeX and KaTeX includes a NOTICE and the original
 licenses. The text and math fonts in `helixdraw-ir` are distributed under
 the SIL Open Font License 1.1. See the [font notices](crates/helixdraw-ir/assets/fonts)
-for attribution and license texts.
+for attribution and license texts. The render tests include a small
+[OpenType fixture](crates/helixdraw-render/tests/fixtures/README.md)
+under the same font license.

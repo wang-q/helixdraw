@@ -9,15 +9,16 @@ HelixDraw 接收已经求值的图形、文字和公式节点。调用方可以�
 
 ## 包的分工
 
-根包 `helixdraw` 重导出四个模块。只需要排版的程序可直接依赖 `helixdraw-typeset`，
-只需要导出已有图元的程序可直接依赖 `helixdraw-render`。
+根包 `helixdraw` 重导出四个模块。表中的包名链接到各包的独立示例。
+只用排版时可直接依赖 `helixdraw-typeset` 和 `helixdraw-ir`，后者提供字体、颜色和样式。
+只导出已有图元时可使用 `helixdraw-render`，通过它重导出的 `ir` 构造页面。
 
 | 模块 | 包 | 直接依赖的同仓库模块 | 输入和结果 |
 | --- | --- | --- | --- |
-| `ir` | `helixdraw-ir` | 无 | 图元、样式、字体、字宽、行与表格的量度，以及整页的画框 |
-| `geometry` | `helixdraw-geometry` | `ir` | 路径、箭头、坐标变换、颜色与图元的占地范围 |
-| `typeset` | `helixdraw-typeset` | `ir` | 从文字、公式节点、列表和表格排出带位置的图元 |
-| `render` | `helixdraw-render` | `ir`、`geometry` | 从整页图元生成文档、位图或终端预览 |
+| `ir` | [`helixdraw-ir`](../crates/helixdraw-ir/README.md) | 无 | 图元、样式、字体、字宽、行与表格的量度，以及整页的画框 |
+| `geometry` | [`helixdraw-geometry`](../crates/helixdraw-geometry/README.md) | `ir` | 路径、箭头、坐标变换、颜色与图元的占地范围 |
+| `typeset` | [`helixdraw-typeset`](../crates/helixdraw-typeset/README.md) | `ir` | 从文字、公式节点、列表和表格排出带位置的图元 |
+| `render` | [`helixdraw-render`](../crates/helixdraw-render/README.md) | `ir`、`geometry` | 从整页图元生成文档、位图或终端预览 |
 
 HXS 语句、表达式、TeX 宏的展开和错误位置由前端处理。HelixLang 把 HelixTeX 的解析结果转为
 `typeset::node::Node` 和 `typeset::fragment::Part`。HelixDraw 不依赖这两个项目。

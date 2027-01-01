@@ -6,8 +6,12 @@
   [formula scaling and text placement](docs/TYPESETTING.md),
   [SVG, HTML and PDF output](docs/OUTPUT.md), and
   [raster layers and terminal previews](docs/RASTER.md).
-- Move drawing regressions from HelixLang into standalone tests, starting
-  with built-in advances and fallback selection for user-supplied text faces.
+- Show the area example in the API reference and run each component's
+  README examples as documentation tests.
+- Move drawing regressions from HelixLang into standalone tests covering
+  text metrics, paths, formula layout, wrapping, font embedding, page
+  resources, raster layers and terminal labels. Check host adapters and
+  language-specific inputs in HelixLang.
 - Reject stale or incomplete Rust sources and tests before running the
   unpacked package suites.
 - Avoid duplicate or missing intersections where a line touches a cubic curve

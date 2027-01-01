@@ -3,6 +3,22 @@
 //! Use [ir] for drawing instructions and fonts, [typeset] for resolved text and
 //! formulas, and [geometry] to measure the resulting items. Pass an [ir::Drawing]
 //! to [render] for output. The `png` feature enables PNG and terminal previews.
+//!
+//! # Build a page
+//!
+//! 1. Resolve text and formula nodes with [typeset::fragment::typeset].
+//!    Position their items with [ir::layout::map_row_points].
+//! 2. Collect [ir::Item] values in paint order. Coordinates are logical
+//!    pixels, with the y axis pointing up. Use [geometry::bounds_of] to
+//!    include the strokes and arrowheads in the frame.
+//! 3. Borrow the items and font in an [ir::Drawing]. Reuse it with
+//!    [render::svg::to_svg_with_options] and [render::pdf::to_pdf].
+//!
+//! # A disk with its area
+//!
+//! This example places the caption on the right, centers it vertically
+//! against the disk and adds a description to the resulting SVG.
+#![doc = concat!("\n```rust\n", include_str!("../examples/area.rs"), "\n```\n")]
 #![forbid(unsafe_code)]
 #![cfg_attr(doctest, doc = include_str!("../README.md"))]
 #![cfg_attr(doctest, doc = include_str!("../docs/OUTPUT.md"))]
