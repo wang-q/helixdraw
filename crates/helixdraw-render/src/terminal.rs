@@ -26,8 +26,13 @@ impl Default for Options {
 }
 
 fn check(items: &[Item], nested: bool) -> Result<(), String> {
-    for item in items {
+    for (index, item) in items.iter().enumerate() {
         match item {
+            Item::Text { .. } if !item.geometry_is_finite() => {
+                return Err(format!(
+                    "Non-finite terminal label geometry at item {index}"
+                ));
+            }
             Item::Text { color, size, .. } if nested && color.a != 0. && *size > 0. => {
                 return Err("Terminal cannot place grouped or clipped labels".into());
             }
@@ -245,7 +250,6 @@ pub fn render(fig: Drawing<'_>, opt: &Options) -> Result<String, String> {
         }
         let turn = rotate.rem_euclid(360.);
         if !matches!(turn, 0. | 90. | 270.)
-            || !crate::ir::point_is_finite(*pos)
             || (opt.ascii && !text.is_ascii())
             || text.chars().any(char::is_control)
         {
@@ -404,5 +408,53 @@ mod tests {
         assert!(dimensions(&opt).is_err());
         opt.cols = 0;
         assert!(dimensions(&opt).is_err());
+    }
+
+    use crate::ir::{
+        P,
+        font::{Cut, Face},
+    };
+
+    fn label(text: &str, rotate: f32) -> Item {
+        Item::Text {
+            pos: P::new(4., 6.),
+            anchor: Anchor::Center,
+            text: text.into(),
+            size: 1.,
+            color: Rgba::rgb(0., 0., 1.),
+            rotate,
+            text_length: None,
+            face: Face::Mono,
+            cut: Cut::Plain,
+        }
+    }
+
+    #[test]
+    fn nested_labels_are_checked_even_when_suppressed() {
+        let mut hidden = label("X", 0.);
+        let Item::Text { color, .. } = &mut hidden else {
+            unreachable!()
+        };
+        color.a = 0.;
+        let group = |item| Item::Opacity {
+            opacity: 0.5,
+            items: vec![item],
+            excluded: vec![],
+        };
+        check(&[group(hidden.clone())], false).unwrap();
+        assert!(
+            check(&[group(label("X", 0.))], false)
+                .unwrap_err()
+                .contains("grouped")
+        );
+        let Item::Text { rotate, .. } = &mut hidden else {
+            unreachable!()
+        };
+        *rotate = f32::NAN;
+        assert!(
+            check(&[group(hidden)], false)
+                .unwrap_err()
+                .contains("Non-finite")
+        );
     }
 }

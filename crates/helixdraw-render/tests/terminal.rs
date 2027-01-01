@@ -189,3 +189,22 @@ fn ignoring_white_paper_preserves_line_junctions_and_original_item_indices() {
     items.push(label("B", 0., Anchor::West, 0.));
     assert!(render(&items).unwrap_err().contains("collision at item 4"));
 }
+
+#[test]
+fn nonfinite_label_geometry_cannot_bypass_cell_placement_checks() {
+    for angle in [0., 90.] {
+        for (bad_size, bad_length) in [(1., Some(f32::NAN)), (f32::NEG_INFINITY, None)] {
+            let mut bad = label("ab", 8., Anchor::Center, angle);
+            let Item::Text {
+                size, text_length, ..
+            } = &mut bad
+            else {
+                unreachable!()
+            };
+            *size = bad_size;
+            *text_length = bad_length;
+            let items = [line(P::new(0., 2.), P::new(12., 2.)), bad];
+            assert!(render(&items).unwrap_err().contains("item 1"));
+        }
+    }
+}

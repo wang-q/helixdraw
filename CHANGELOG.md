@@ -2,6 +2,8 @@
 
 ## Unreleased - ReleaseDate
 
+- Reject non-finite terminal label sizes and target lengths before cell
+  placement.
 - Preserve terminal line junctions when an opaque paper or screen background
   is skipped.
 - Expand unit and public API tests for all four components and verify shared
