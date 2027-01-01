@@ -596,3 +596,38 @@ fn justification_keeps_the_right_edge_after_thousands_of_spaces() {
     assert_eq!(runs[3000].1, 0.);
     assert!(runs[3000].2 < 0.);
 }
+
+#[test]
+fn table_padding_uses_pixels_and_row_gaps_use_em() {
+    for size in [10., 20.] {
+        let layout = |gap| {
+            let table = Part::Tabular {
+                columns: vec![Column::Cell {
+                    anchor: helixdraw_ir::Anchor::West,
+                    before: Some(2.),
+                    after: Some(3.),
+                }],
+                rows: vec![
+                    TableRow {
+                        cells: vec![vec![Part::Text("A")]],
+                        gap,
+                    },
+                    TableRow {
+                        cells: vec![vec![Part::Text("BB")]],
+                        gap: 0.,
+                    },
+                ],
+                rules: &[0, 0, 0],
+                baseline: Baseline::Top,
+            };
+            let block = typeset(&[table], Options { size, ..options() }).unwrap();
+            assert_eq!(block.measure().width, 2. + 1.2 * size + 3.);
+            let row = block.into_row();
+            let labels = words(&row);
+            assert_eq!(labels[0], ("A", 2., 0.));
+            assert_eq!(labels[1].1, 2.);
+            labels[1].2
+        };
+        assert!((layout(0.) - layout(0.5) - 0.5 * size).abs() < 1e-4);
+    }
+}

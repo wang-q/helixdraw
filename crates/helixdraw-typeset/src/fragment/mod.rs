@@ -47,8 +47,8 @@ pub enum Baseline {
     Bottom,
 }
 
-/// A resolved fragment. Text is literal, lengths are in em and formulas
-/// contain layout nodes. Only the original label is copied into the IR.
+/// A resolved fragment. Text is literal and formulas contain layout nodes.
+/// Parbox widths and extra line or row gaps are in em.
 pub enum Part<'a> {
     Text(&'a str),
     Math {
@@ -64,10 +64,13 @@ pub enum Part<'a> {
         numbered: bool,
         items: Vec<Vec<Self>>,
     },
+    /// A text table with optional solid rules and ragged rows.
     Tabular {
+        /// Cell padding overrides are in logical pixels. Rules do not take a cell.
         columns: Vec<Column>,
+        /// Supply at least one nonempty row and no more cells than data columns per row.
         rows: Vec<TableRow<'a>>,
-        /// Number of horizontal rules at each boundary, including the bottom.
+        /// One count per row boundary, including the top and bottom (rows.len() + 1).
         rules: &'a [usize],
         baseline: Baseline,
     },
@@ -76,6 +79,7 @@ pub enum Part<'a> {
         width: f32,
         body: Vec<Self>,
     },
+    /// Start another line with this much extra vertical space in em.
     Break(f32),
     Paragraph,
 }

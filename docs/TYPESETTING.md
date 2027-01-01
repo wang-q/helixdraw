@@ -127,7 +127,72 @@ fn main() -> Result<(), String> {
 `Part::Styled` 只改变子项的字面。`Part::Math` 的 `body` 存放公式节点，`source` 保存原文。
 `Part::Mbox` 内部不折行，整块放不下时返回错误。`Part::Parbox` 可以在指定宽度内折行。
 `Part::Parbox` 的 `width`、`Part::Break` 的额外行距和 `TableRow::gap` 都用 em。
-[表格示例](../tests/table.rs)把文字和公式按同一列的右端对齐，按行边界给横线数目。
+
+## 让一列数字靠右对齐
+
+`Part::Tabular` 用 `columns` 给出列和竖线的次序，`rows` 逐行放入单元格。
+`rules` 中的每个数表示一道行边界上画几条横线。三行有四道边界，
+`[0, 1, 0, 0]` 只在表头下方画一条横线。`Baseline::Top` 让表头的文字基线落在纵坐标 0。
+
+```rust
+use helixdraw::{
+    ir::{
+        Anchor, Rgba,
+        font::{Cut, Face, Font},
+        layout::{Align, table::Column},
+    },
+    typeset::fragment::{Baseline, Options, Part, TableRow, typeset},
+};
+
+fn main() -> Result<(), String> {
+    let font = Font::builtin();
+    let column = |anchor| Column::Cell { anchor, before: None, after: None };
+    let rows = [["ID", "N"], ["A", "7"], ["B", "125"]]
+        .map(|[id, n]| TableRow {
+            cells: vec![vec![Part::Text(id)], vec![Part::Text(n)]],
+            gap: 0.,
+        });
+    let table = Part::Tabular {
+        columns: vec![column(Anchor::West), column(Anchor::East)],
+        rows: rows.into(),
+        rules: &[0, 1, 0, 0],
+        baseline: Baseline::Top,
+    };
+    let options = Options {
+        font,
+        face: Face::Mono,
+        cut: Cut::Plain,
+        size: 10.,
+        color: Rgba::rgb(0., 0., 0.),
+        width: None,
+        align: Align::Left,
+    };
+    let block = typeset(&[table], options)?;
+    assert_eq!(block.measure().width, 54.);
+    let row = block.into_row();
+    let labels: Vec<_> = row.items.iter()
+        .filter_map(|(item, _)| item.text_placement(font)).collect();
+    assert_eq!(labels.len(), 6);
+    assert_eq!(labels[0].origin.y, 0.);
+    for pair in labels.chunks_exact(2) {
+        assert_eq!(pair[0].origin.x, 6.);
+        assert_eq!(pair[1].origin.x + pair[1].width, 48.);
+    }
+    Ok(())
+}
+```
+
+字号为 10 时，每个等宽字符占 6 个逻辑像素。两列最宽的格子分别是 `ID` 和 `125`，
+占 12 和 18 个像素。每列左右各留 0.6 em，合计宽度为 `12 + 18 + 4 × 6 = 54`。
+右侧再扣去 6 个像素，`N`、`7` 和 `125` 的右端都落在横坐标 48。
+
+`Column::Cell` 的 `before` 和 `after` 可以分别覆盖左右留白，文字表格中这两个值用逻辑像素。
+`TableRow::gap` 在行后增加间距，单位是 em。[间距测试](../crates/helixdraw-typeset/tests/fragment.rs)把字号从 10 改到 20，
+0.5 em 的行后间距从 5 增到 10 个像素，显式给出的列留白保持原值。
+
+要在两列间画实线，在两项 `Cell` 之间插入
+`Column::Rule { dashed: false }`。竖线不占单元格。文字表格遇到虚线、空行、单元格多于列数
+或横线边界数不符时返回错误。[表格测试](../tests/table.rs)还核对右侧同一列既有公式又有数字的情况。
 
 ## 字宽、字形和画框
 
