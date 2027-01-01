@@ -510,3 +510,89 @@ fn invalid_column_padding_cannot_disappear_when_the_last_cell_has_no_rule() {
         );
     }
 }
+
+#[test]
+fn a_long_run_wraps_only_below_its_exact_width() {
+    let text = "a b c ".repeat(1000);
+    let prose = text.trim_end();
+    for face in [Face::Mono, Face::Serif, Face::Ui] {
+        let opt = Options {
+            face,
+            size: 12.,
+            ..options()
+        };
+        let width = face.width(opt.font, opt.cut, prose, opt.size);
+        let wrap = |limit| {
+            typeset(
+                &[Part::Text(prose)],
+                Options {
+                    width: Some(limit),
+                    ..opt
+                },
+            )
+            .unwrap()
+            .into_row()
+        };
+        let fits = wrap(width);
+        assert!(words(&fits) == [(prose, 0., 0.)], "{face:?}");
+        let narrow = wrap(width - 1.);
+        let runs = words(&narrow);
+        assert_eq!(runs.len(), 2);
+        assert!(runs[0].0 == prose.strip_suffix(" c").unwrap(), "{face:?}");
+        assert_eq!(runs[1].0, "c");
+        assert!(runs[1].2 < runs[0].2);
+    }
+}
+
+#[test]
+fn a_long_run_advances_the_following_formula_by_the_full_measured_width() {
+    let prose = "a b c ".repeat(1000);
+    for (face, size) in [(Face::Mono, 12.), (Face::Serif, 17.), (Face::Ui, 12.)] {
+        let opt = Options {
+            face,
+            size,
+            ..options()
+        };
+        let width = face.width(opt.font, opt.cut, &prose, size);
+        let row = typeset(&[Part::Text(&prose), formula(MathStyle::Inline)], opt)
+            .unwrap()
+            .into_row();
+        let [(Item::Text { text, .. }, _), (Item::Math { pos, .. }, _)] =
+            row.items.as_slice()
+        else {
+            panic!("expected text and formula")
+        };
+        // The final space advances the formula without extending the text run.
+        assert!(text == prose.trim_end(), "{face:?}");
+        assert_eq!(pos.x, width, "{face:?}");
+        assert_eq!(pos.y, 0.);
+    }
+}
+
+#[test]
+fn justification_keeps_the_right_edge_after_thousands_of_spaces() {
+    let mut text = "a b c ".repeat(1000);
+    let opt = Options {
+        size: 12.,
+        align: Align::Justify,
+        ..options()
+    };
+    let width = opt.face.width(opt.font, opt.cut, text.trim_end(), opt.size) + 4.;
+    text.push_str("last");
+    let row = typeset(
+        &[Part::Text(&text)],
+        Options {
+            width: Some(width),
+            ..opt
+        },
+    )
+    .unwrap()
+    .into_row();
+    let runs = words(&row);
+    assert_eq!(runs.len(), 3001);
+    let last = opt.face.width(opt.font, opt.cut, "c", opt.size);
+    assert_eq!(runs[2999], ("c", width - last, 0.));
+    assert_eq!(runs[3000].0, "last");
+    assert_eq!(runs[3000].1, 0.);
+    assert!(runs[3000].2 < 0.);
+}

@@ -121,6 +121,9 @@ fn main() -> Result<(), String> {
 高公式会把行距撑大。整块在纵坐标 `y` 居中时，把第一行基线放在 `y - block.measure().half`。
 [面积示例](../examples/area.rs)用这个方法让文字和公式一起对准圆心。
 
+文字后面紧接公式时，末尾空格的宽度计入公式的起点，写出的文字串可以不带这个空格。
+读取行中各项的 `pos` 可以保留这段距离。[长行测试](../crates/helixdraw-typeset/tests/fragment.rs)用三种字体核对这个位置，还比较了恰好放得下和少一个像素时的分行结果。
+
 `Part::Styled` 只改变子项的字面。`Part::Math` 的 `body` 存放公式节点，`source` 保存原文。
 `Part::Mbox` 内部不折行，整块放不下时返回错误。`Part::Parbox` 可以在指定宽度内折行。
 `Part::Parbox` 的 `width`、`Part::Break` 的额外行距和 `TableRow::gap` 都用 em。
