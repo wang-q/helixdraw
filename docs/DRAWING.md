@@ -100,6 +100,48 @@ fn main() -> Result<(), String> {
 把 `output` 放进 `Item::Path` 的 `subpaths`，再用 `style` 指定以像素为单位的线宽。
 横纵比例不同时，在变换后的路径上量取图中的路程中点。
 
+## 把箭尖放在指定坐标
+
+手工构造带箭头的 `Item::Line` 时，`pts` 记录线身的起点和终点。写出端从线身的端点向外放置箭头。
+如果要把箭尖放在 `(100, 0)`，先用 `tips::shortening` 算出两端各要给箭头留多长的距离。
+
+```rust
+use helixdraw::{
+    geometry::{bounds_of, tips},
+    ir::{Arrow, Drawing, Item, P, Rgba, Style, font::Font},
+    render::svg,
+};
+
+fn main() -> Result<(), String> {
+    let style = Style {
+        stroke: Some(Rgba::rgb(0.15, 0.43, 0.56)),
+        width: 2.,
+        arrow: Arrow::End,
+        ..Style::default()
+    };
+    let (start, end) = tips::shortening(&style.heads, style.arrow, style.width);
+    let items = [Item::Line {
+        pts: vec![P::new(start, 0.), P::new(100. - end, 0.)],
+        closed: false,
+        style,
+    }];
+    let font = Font::builtin();
+    let ink = bounds_of(&items, font).ok_or("Empty arrow")?;
+    assert!((ink.max.x - 100.).abs() < 1e-4);
+    let page = Drawing { items: &items, bounds: ink.grow(4.), font };
+    print!("{}", svg::to_svg_with_options(page, Default::default())?);
+    Ok(())
+}
+```
+
+这里的直线朝右，直接从终点的横坐标减去 `end`。线宽为 2 时，默认箭头全长为 10，
+线身伸入箭头内部，所以 `end` 小于 10。用整个箭头的长度回退会改变箭尖的位置。
+改为 `Arrow::Both` 时，`start` 也会大于零。斜线要沿直线方向量这两个距离。
+如果从前端拿到的图元已经缩短过线身，直接量框和写出，重复缩短会让箭尖提前。
+
+[描边测试](../crates/helixdraw-render/tests/drawing.rs)还核对一种情况。把 `stroke` 设为 `None` 时，
+线身消失，箭头仍然参与量框。此时上例的图形只占横坐标 90 到 100 之间的范围。
+
 ## 量框与裁剪
 
 | 要达到的结果 | 做法 |
