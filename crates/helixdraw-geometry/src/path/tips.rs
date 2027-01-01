@@ -1493,6 +1493,70 @@ mod tests {
         }
     }
 
+    fn unit_tip(options: TipSpec) -> Tip {
+        let frame = Frame {
+            width: 1.,
+            total: 1.,
+        };
+        apply(defaults(options.kind, frame), options, frame).unwrap()
+    }
+
+    #[test]
+    fn named_tips_follow_their_own_length_width_and_inset_rules() {
+        use TipKind::*;
+        let latex = unit_tip(spec(Latex));
+        assert!((latex.length - (3. * PT + 4.5)).abs() < 1e-3);
+        assert!((latex.width - 0.75 * latex.length).abs() < 1e-3);
+
+        // A named triangle uses a 60-degree apex. Its width comes from the side.
+        let side = 2.7 * PT + 3.6;
+        let triangle = unit_tip(spec(Triangle));
+        assert!((triangle.length - 0.866_025_4 * side).abs() < 1e-3);
+        assert!((triangle.width - side).abs() < 1e-3);
+        assert_eq!((triangle.width_of, triangle.inset), (0., 0.));
+        let long = |kind| {
+            unit_tip(TipSpec {
+                length: Some(fixed(20.)),
+                ..spec(kind)
+            })
+        };
+        assert_eq!(long(Triangle).width, triangle.width);
+
+        let bar = unit_tip(spec(Bar));
+        let bracket = unit_tip(spec(Bracket));
+        assert!((bar.width - (3. * PT + 4.)).abs() < 1e-3);
+        assert_eq!(bar.width, bracket.width);
+        assert!((bracket.length - (0.75 * PT + 1.)).abs() < 1e-3);
+        assert_eq!(bracket.inset, bracket.length);
+        assert_eq!(long(Bracket).inset, 20.);
+    }
+
+    #[test]
+    fn open_heads_keep_the_shaft_inside_the_contour() {
+        use TipKind::*;
+        for (kind, length, cut) in [
+            (Stealth, Some(20.), 13.0884),
+            (Triangle, Some(20.), 19.75),
+            (Latex, None, 10.3264),
+            (Kite, None, 12.2844),
+            (Circle, Some(20.), 19.5),
+            (Bar, None, 0.75),
+            (Bracket, None, 0.75),
+        ] {
+            let tip = unit_tip(TipSpec {
+                fill: TipFill::Open,
+                length: length.map(fixed),
+                width: (kind == Triangle).then_some(fixed(20.)),
+                ..spec(kind)
+            });
+            assert!((tip.shorten(1.) - cut).abs() < 1e-3, "{kind:?}: {tip:?}");
+        }
+        let hook = unit_tip(spec(Hook));
+        assert!((hook.length - 2.3316).abs() < 1e-3);
+        assert!((hook.width - 4. * hook.length).abs() < 1e-3);
+        assert!((hook.shorten(1.) - hook.length - 0.25).abs() < 1e-3);
+    }
+
     #[test]
     fn dimensions_use_the_unscaled_length_and_the_selected_stroke() {
         let mut s = spec(TipKind::Stealth);
