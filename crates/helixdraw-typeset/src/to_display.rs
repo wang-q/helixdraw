@@ -1049,4 +1049,96 @@ mod tests {
             }
         }
     }
+
+    #[test]
+    fn script_cells_shrink_while_explicit_arrays_keep_text_sized_rules() {
+        use crate::{
+            LayoutOptions,
+            engine::layout,
+            node::{AlignSpec, AlignType, Node, StyleStr},
+            tests::ord,
+        };
+        let table = |explicit| Node::Array {
+            body: vec![vec![ord('1')], vec![ord('2')]],
+            row_gaps: vec![],
+            cols: Some(
+                ["|", "c", ":"]
+                    .map(|s| AlignSpec {
+                        align_type: if s == "c" {
+                            AlignType::Align
+                        } else {
+                            AlignType::Separator
+                        },
+                        align: Some(s.into()),
+                        pregap: None,
+                        postgap: None,
+                    })
+                    .into(),
+            ),
+            hlines_before_row: vec![vec![false], vec![true], vec![]],
+            col_separation_type: None,
+            hskip_before_and_after: Some(explicit),
+            add_jot: None,
+            arraystretch: 1.,
+        };
+        let opts = LayoutOptions::default();
+        for (explicit, pen) in [(true, 0.04), (false, 0.02)] {
+            let scaled = Node::Styling {
+                style: StyleStr::Scriptscript,
+                body: vec![table(explicit)],
+            };
+            let list = to_display_list(&layout(&[scaled], &opts));
+            let mut cells = Vec::new();
+            let mut rules = Vec::new();
+            let mut bars = Vec::new();
+            for item in &list.items {
+                match *item {
+                    DisplayItem::Glyph { x, y, scale, .. } => {
+                        assert_eq!(scale, 0.5);
+                        cells.push((x, y));
+                    }
+                    DisplayItem::Line {
+                        width,
+                        thickness,
+                        dashed,
+                        y,
+                        ..
+                    } => {
+                        assert_eq!(width, list.width);
+                        assert!((thickness - pen).abs() < 1e-8);
+                        rules.push((y, dashed));
+                    }
+                    DisplayItem::Rect {
+                        x,
+                        y,
+                        width,
+                        height,
+                        ..
+                    } => {
+                        assert!((width - pen).abs() < 1e-8);
+                        bars.push((x, y, height));
+                    }
+                    _ => panic!(),
+                }
+            }
+            let [(top, false), (mid, true)] = rules[..] else {
+                panic!("{rules:?}")
+            };
+            assert_eq!(cells.len(), 2);
+            assert!(top < cells[0].1 && cells[0].1 < mid && mid < cells[1].1);
+            assert_eq!(cells[0].0, cells[1].0);
+            // Each row spans 30 pen widths and starts a fresh run of four dashes.
+            assert_eq!(bars.len(), 10);
+            for (border, start) in bars.as_chunks::<5>().0.iter().zip([top, mid]) {
+                let (left, y, h) = border[0];
+                assert!(left < cells[0].0);
+                assert!((y - start - pen / 2.).abs() < 1e-6);
+                for (i, &(x, start, len)) in border[1..].iter().enumerate() {
+                    assert!(x > cells[0].0 && (len - 4. * pen).abs() < 1e-8);
+                    assert!((start - y - i as f64 * 8. * pen).abs() < 1e-7);
+                    assert!(start + len <= y + h + 1e-7);
+                }
+            }
+        }
+    }
 }
