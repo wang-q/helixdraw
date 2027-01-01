@@ -187,3 +187,36 @@ fn default_measurements_survive_reloading_a_family_from_bytes() -> Result<(), St
     assert!(Font::from_bytes(&font::bytes(&original)[..8]).is_err());
     Ok(())
 }
+
+#[test]
+fn math_letters_and_digits_resolve_to_ink_in_the_expected_face() {
+    use math::FontId::*;
+    for (source, face, slots) in [
+        ("𝔸𝕐𝕜", AmsRegular, "AYk"),
+        ("𝒜𝒵", ScriptRegular, "AZ"),
+        ("𝔄𝔷", FrakturRegular, "Az"),
+        ("𝕬𝖟", FrakturBold, "Az"),
+        ("𝙰𝚣", TypewriterRegular, "Az"),
+        ("𝟎𝟏𝟐𝟑𝟒𝟓𝟔𝟕𝟖𝟗", MainBold, "0123456789"),
+        ("𝟢𝟫", SansSerifRegular, "09"),
+        ("𝟬𝟵", SansSerifBold, "09"),
+        ("𝟶𝟿", TypewriterRegular, "09"),
+    ] {
+        assert_eq!(source.chars().count(), slots.len());
+        for (ch, slot) in source.chars().zip(slots.chars()) {
+            let code = ch as u32;
+            assert_eq!(
+                math::font_and_metric_for_mathematical_alphanumeric(code),
+                Some((face, slot as u32)),
+                "{ch}"
+            );
+            let ink = face
+                .glyph_bounds(code)
+                .unwrap_or_else(|| panic!("missing {ch}"));
+            assert_eq!(Some(ink), face.glyph_bounds(slot as u32));
+            assert!(ink[0] < ink[2] && ink[1] < ink[3]);
+            assert_eq!(math::glyph_slot(MainRegular, code), ch);
+        }
+    }
+    assert_eq!(math::glyph_slot(MainBold, '𝟙' as u32), '𝟙');
+}
