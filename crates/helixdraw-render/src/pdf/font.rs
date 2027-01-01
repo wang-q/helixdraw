@@ -418,3 +418,64 @@ fn cff_table(sfnt: &[u8]) -> Option<&[u8]> {
     }
     None
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn two_unicode_characters_sharing_a_glyph_keep_distinct_text() {
+        let mut fonts = Fonts::new(Font::builtin());
+        let f = math::FontId::MathItalic;
+        fonts.use_math(f, '𝑥', 'x').unwrap();
+        fonts.use_math(f, 'x', 'x').unwrap();
+        fonts.write(&mut Pdf::new(), &mut Refs::default()).unwrap();
+        let entry = &fonts.entries[fonts.math_index(f).unwrap()];
+        let x = entry.encode('x').unwrap();
+        let styled = entry.encode('𝑥').unwrap();
+        assert_eq!(x.cid, styled.cid);
+        assert!(!x.actual_text && styled.actual_text);
+        let (bytes, replace) = entry.encode_text("x𝑥").unwrap();
+        assert!(replace);
+        assert_eq!(bytes, x.cid.to_be_bytes().repeat(2));
+        assert!(entry.encode_text("z").is_err());
+    }
+
+    #[test]
+    fn courier_keeps_ascii_bytes_and_distinguishes_all_four_cuts() {
+        let mut fonts = Fonts::new(Font::builtin());
+        for (cut, name) in [
+            (Cut::Plain, "Courier"),
+            (Cut::Bold, "Courier-Bold"),
+            (Cut::Italic, "Courier-Oblique"),
+            (Cut::BoldItalic, "Courier-BoldOblique"),
+        ] {
+            fonts.use_text(Face::Mono, cut, "xyz").unwrap();
+            let font = &fonts.entries[fonts.index_of(Face::Mono, cut).unwrap()];
+            assert!(matches!(font.source,Source::Courier(base) if base==name));
+            assert_eq!(font.encode_text("xyz").unwrap(), (b"xyz".to_vec(), false));
+        }
+        assert!(
+            fonts
+                .use_text(Face::Mono, Cut::Plain, "α")
+                .unwrap_err()
+                .contains("ASCII")
+        );
+    }
+
+    #[test]
+    fn cff_offsets_refer_to_the_file_start_and_must_fit_the_input() {
+        let mut sfnt = [0u8; 32];
+        sfnt[5] = 1;
+        sfnt[12..16].copy_from_slice(b"CFF ");
+        sfnt[23] = 28;
+        sfnt[27] = 4;
+        sfnt[28..].copy_from_slice(&[1, 0, 4, 4]);
+        assert_eq!(cff_table(&sfnt), Some(&sfnt[28..]));
+        assert_eq!(cff_table(&sfnt[..31]), None);
+        assert_eq!(cff_table(&sfnt[..12]), None);
+        assert_eq!(cff_table(&[]), None);
+        sfnt[12..16].copy_from_slice(b"glyf");
+        assert_eq!(cff_table(&sfnt), None);
+    }
+}

@@ -244,3 +244,45 @@ impl Ctx<'_> {
         Ok(())
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    use crate::ir::{
+        Anchor, Bounds, Drawing, Rgba,
+        font::{Cut, Face, Font},
+    };
+
+    #[test]
+    fn character_spacing_is_reset_before_the_next_text_object() {
+        let label = |text_length| Item::Text {
+            pos: P::new(5., 10.),
+            anchor: Anchor::West,
+            text: "AB".into(),
+            size: 10.,
+            color: Rgba::rgb(0., 0., 0.),
+            face: Face::Mono,
+            cut: Cut::Plain,
+            rotate: 0.,
+            text_length,
+        };
+        let items = [label(Some(16.)), label(None)];
+        let pdf = super::super::to_pdf(Drawing {
+            items: &items,
+            bounds: Bounds {
+                min: P::new(0., 0.),
+                max: P::new(24., 20.),
+            },
+            font: Font::builtin(),
+        })
+        .unwrap();
+        let content = String::from_utf8_lossy(&pdf);
+        let commands = content
+            .lines()
+            .filter(|line| line.ends_with(" Tc"))
+            .collect::<Vec<_>>();
+        assert_eq!(commands, ["4 Tc", "0 Tc"]);
+        assert_eq!(content.matches("1 0 0 1 5 10 Tm").count(), 2);
+    }
+}

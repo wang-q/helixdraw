@@ -1,0 +1,151 @@
+//! Inspect the exported page tree, font mappings and resources.
+use helixdraw_render::{
+    ir::{
+        Anchor, Bounds, Drawing, Item, MathDraw, MathLayout, MathStyle, P, Rgba, Style,
+        font::{Cut, Face, Font, math::FontId},
+    },
+    pdf::{self, PdfMetadata, PdfPage},
+};
+
+const BLUE: Rgba = Rgba::rgb(0., 0., 1.);
+
+fn page(items: &[Item]) -> Drawing<'_> {
+    Drawing {
+        items,
+        bounds: Bounds {
+            min: P::new(-4., -8.),
+            max: P::new(64., 32.),
+        },
+        font: Font::builtin(),
+    }
+}
+
+fn label(s: &str) -> Item {
+    Item::Text {
+        pos: P::new(10., 12.),
+        text: s.into(),
+        size: 12.,
+        anchor: Anchor::West,
+        face: Face::Ui,
+        cut: Cut::Plain,
+        color: BLUE,
+        rotate: 15.,
+        text_length: None,
+    }
+}
+
+#[test]
+fn tagged_pages_share_a_font_but_keep_their_original_indices() {
+    let a = [label("Title")];
+    let b = [label("Body")];
+    let mut pages = [
+        PdfPage::new(page(&a)),
+        PdfPage::new(page(&b)),
+        PdfPage::new(page(&b)),
+    ];
+    pages[0].alt = Some("Cover");
+    pages[2].alt = Some("Details");
+    let metadata = PdfMetadata {
+        title: Some("Report"),
+        author: Some("Editor"),
+        subject: Some("Plots"),
+    };
+    let bytes = pdf::to_pdf_document(&pages, metadata).unwrap();
+    let s = String::from_utf8_lossy(&bytes);
+    for tag in [
+        "/Count 3",
+        "/Title (Report)",
+        "/Author (Editor)",
+        "/Subject (Plots)",
+        "/S /Document",
+        "/Alt (Cover)",
+        "/Alt (Details)",
+        "/StructParents 0",
+        "/StructParents 2",
+        "/ParentTree",
+    ] {
+        assert!(s.contains(tag), "{tag}");
+    }
+    assert_eq!(s.matches("/MediaBox").count(), 3);
+    assert_eq!(s.matches("/ToUnicode").count(), 1);
+    assert_eq!(s.matches("/FontFile2").count(), 1);
+    assert_eq!(s.matches("/MCID 0").count(), 2);
+    assert!(!s.contains("/StructParents 1"));
+    pages[2].alt = Some(" ");
+    assert!(
+        pdf::to_pdf_document(&pages, metadata)
+            .unwrap_err()
+            .contains("alternative text")
+    );
+}
+
+#[test]
+fn unicode_aliases_get_one_cid_and_one_actual_text_override() {
+    let formula = |ch: char| {
+        let parts = MathLayout {
+            width: 1.,
+            height: 0.75,
+            depth: 0.25,
+            baseline: 0.75,
+            axis: 0.25,
+            items: vec![MathDraw::Glyph {
+                x: 0.,
+                y: 0.75,
+                scale: 1.,
+                font: FontId::MathItalic,
+                char_code: ch as u32,
+                color: BLUE,
+            }],
+        };
+        Item::Math {
+            pos: P::new(5., 10.),
+            anchor: Anchor::West,
+            latex: String::new(),
+            size: 16.,
+            color: BLUE,
+            rotate: 0.,
+            style: MathStyle::Inline,
+            metrics: parts.metrics(16.),
+            parts,
+        }
+    };
+    let a = [formula('x')];
+    let b = [formula('𝑥')];
+    for (first, last) in [(&a, &b), (&b, &a)] {
+        let bytes = pdf::to_pdf_pages(&[page(first), page(last)]).unwrap();
+        let out = String::from_utf8_lossy(&bytes);
+        assert_eq!(out.matches("/ToUnicode").count(), 1);
+        assert_eq!(out.matches("/ActualText").count(), 1);
+        assert!(out.contains("1 beginbfchar"));
+        let plain_map = out.contains("<0001> <0078>");
+        let italic_map = out.contains("<0001> <D835DC65>");
+        assert_ne!(plain_map, italic_map);
+        assert_eq!(out.contains("/ActualText (x)"), italic_map);
+        assert_eq!(out.contains("/ActualText <FEFFD835DC65>"), plain_map);
+    }
+}
+
+#[test]
+fn empty_labels_need_no_font_and_unpainted_dots_need_no_path() {
+    let dot = |visible| Item::Point {
+        pos: P::new(1., 1.),
+        name: "pt".into(),
+        dot: visible,
+        style: Style {
+            stroke: Some(BLUE),
+            ..Style::default()
+        },
+    };
+    let items = [label(""), dot(false)];
+    let bytes = pdf::to_pdf_with_metadata(page(&items), PdfMetadata::default()).unwrap();
+    let s = String::from_utf8_lossy(&bytes);
+    assert!(
+        !s.contains("/FontFile") && !s.contains("/ToUnicode") && !s.contains("/Info ")
+    );
+    assert!(!s.lines().any(|l| l.ends_with(" c")));
+    let bytes =
+        pdf::to_pdf_with_alt(page(&[dot(true)]), Default::default(), "Point").unwrap();
+    let s = String::from_utf8_lossy(&bytes);
+    assert_eq!(s.lines().filter(|l| l.ends_with(" c")).count(), 4);
+    assert!(s.contains("/Alt (Point)"));
+}
