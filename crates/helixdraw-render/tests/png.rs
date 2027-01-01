@@ -176,6 +176,25 @@ fn reusable_images_retain_top_first_rows_and_clip_after_reflection() {
 }
 
 #[test]
+fn a_clipped_point_layer_round_trips_through_rasterize() {
+    let centers = [P::new(20., 10.)];
+    let layer = Layer::Points {
+        centers: &centers,
+        radius: 6.,
+        color: BLUE,
+        clip: Some(Bounds {
+            min: PAGE.min,
+            max: P::new(20., 40.),
+        }),
+    };
+    let img = png::rasterize(Font::builtin(), PAGE, 2, &[layer]).unwrap();
+    let pix = layers(&[Layer::Image(&img)]);
+    assert_eq!(pix.pixel(17, 30).unwrap().blue(), 255);
+    assert_eq!(pix.pixel(22, 30).unwrap().alpha(), 0);
+    assert_eq!(pix.pixel(17, 10).unwrap().alpha(), 0);
+}
+
+#[test]
 fn nested_clips_intersect_the_even_odd_hole_with_the_parent_region() {
     let square = |a, b| {
         Subpath::new(
