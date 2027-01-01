@@ -11,6 +11,9 @@ repository.workspace = true
 [features]
 png = ["dep:unicode-width", "dep:tiny-skia", "dep:flate2"]
 
+[lints]
+workspace = true
+
 [dependencies]
 helixdraw-geometry.workspace = true
 helixdraw-ir.workspace = true

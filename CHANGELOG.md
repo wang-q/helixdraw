@@ -2,6 +2,7 @@
 
 ## Unreleased - ReleaseDate
 
+- Forbid unsafe Rust in all five packages, including examples and tests.
 - Add tested guides to [path sampling and framing](docs/DRAWING.md),
   [formula scaling and text placement](docs/TYPESETTING.md),
   [SVG, HTML and PDF output](docs/OUTPUT.md), and

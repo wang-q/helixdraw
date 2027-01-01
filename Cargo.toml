@@ -15,6 +15,9 @@ exclude = ["/.github/", "/ref/", "/out/", "/tools/", "/AGENTS.md", "/release.tom
 [features]
 png = ["helixdraw-render/png"]
 
+[lints]
+workspace = true
+
 [dependencies]
 helixdraw-ir.workspace = true
 helixdraw-geometry.workspace = true
@@ -44,6 +47,9 @@ rust-version = "1.97.1"
 license = "MIT"
 authors = ["wang-q <wang-q@outlook.com>"]
 repository = "https://github.com/wang-q/helixdraw"
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
 
 [workspace.dependencies]
 helixdraw-ir = { path = "crates/helixdraw-ir", version = "=0.0.0" }

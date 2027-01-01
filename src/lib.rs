@@ -19,7 +19,6 @@
 //! This example places the caption on the right, centers it vertically
 //! against the disk and adds a description to the resulting SVG.
 #![doc = concat!("\n```rust\n", include_str!("../examples/area.rs"), "\n```\n")]
-#![forbid(unsafe_code)]
 
 // Give each guide its own doctest location without repeating it in the API index.
 #[cfg(doctest)]
