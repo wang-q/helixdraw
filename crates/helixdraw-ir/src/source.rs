@@ -34,3 +34,25 @@ impl SourceOrigin {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn picture_call_and_definition_can_belong_to_different_loop_copies() {
+        let mut leaf = SourceOrigin::leaf(4, Some(2));
+        assert!(leaf.children.is_empty() && leaf.usepic.is_none());
+        leaf.usepic = Some(PicCall {
+            line: 20,
+            each_copy: Some(5),
+        });
+        let origin = SourceOrigin {
+            children: vec![leaf],
+            ..SourceOrigin::leaf(19, None)
+        };
+        let child = &origin.children[0];
+        assert_eq!((child.line, child.each_copy), (4, Some(2)));
+        assert_eq!(child.usepic.unwrap().each_copy, Some(5));
+    }
+}
