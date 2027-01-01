@@ -383,3 +383,92 @@ pub(super) fn layout_operatorname(body: &[Node], options: &LayoutOptions) -> Lay
         .collect();
     make_hbox(children)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    use crate::tests::ord;
+
+    #[test]
+    fn limits_depend_on_the_operator_and_the_current_style() {
+        let display = LayoutOptions::default();
+        let inline = display.with_style(MathStyle::Text);
+        for force in [true, false] {
+            let op = Node::Op {
+                limits: true,
+                always_handle_sup_sub: Some(force),
+                suppress_base_shift: None,
+                symbol: true,
+                name: Some("∑".into()),
+                body: None,
+            };
+            let name = Node::OperatorName {
+                body: vec![ord('f')],
+                always_handle_sup_sub: true,
+                limits: force,
+            };
+            for base in [&op, &name] {
+                assert!(should_use_op_limits(base, &display));
+                assert_eq!(should_use_op_limits(base, &inline), force);
+            }
+        }
+        assert!(!should_use_op_limits(&ord('x'), &display));
+    }
+
+    #[test]
+    fn small_integral_stays_small_in_display_style() {
+        let opts = LayoutOptions::default();
+        let integral = |name| build_op_base(Some(name), true, None, &opts).0;
+        let small = integral(r"\smallint");
+        let large = integral("∫");
+        assert!(large.height + large.depth > small.height + small.depth);
+        assert!(matches!(
+            small.content,
+            BoxContent::Glyph {
+                font_id: FontId::Size1Regular,
+                char_code: 0x222b
+            }
+        ));
+    }
+
+    #[test]
+    fn the_contour_on_a_multiple_integral_costs_no_advance() {
+        for (name, plain) in [(r"\oiint", "∬"), (r"\oiiint", "∭")] {
+            let opts = LayoutOptions::default();
+            let (ring, slant) = build_op_base(Some(name), true, None, &opts);
+            let (base, italic) = build_op_base(Some(plain), true, None, &opts);
+            assert_eq!((ring.width, slant), (base.width, italic));
+            let BoxContent::HBox(parts) = ring.content else {
+                panic!()
+            };
+            assert_eq!(parts[0].width, -parts[1].width);
+            assert!(matches!(
+                parts[2].content,
+                BoxContent::Outline { fill: false, .. }
+            ));
+        }
+    }
+
+    #[test]
+    fn a_named_operator_uses_upright_letters_without_a_leading_backslash() {
+        let opts = LayoutOptions::default();
+        let op = layout_op_text(r"\sin", &opts);
+        let BoxContent::HBox(letters) = op.content else {
+            panic!()
+        };
+        let codes: String = letters
+            .iter()
+            .map(|c| match c.content {
+                BoxContent::Glyph {
+                    font_id: FontId::MainRegular,
+                    char_code,
+                } => char::from_u32(char_code).unwrap(),
+                _ => panic!(),
+            })
+            .collect();
+        assert_eq!(codes, "sin");
+        let explicit = layout_operatorname(&[ord('s'), ord('i'), ord('n')], &opts);
+        assert_eq!(explicit.width, op.width);
+    }
+}
