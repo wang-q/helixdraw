@@ -94,6 +94,7 @@ mod tests {
     #[test]
     fn every_listed_name_resolves_and_none_of_them_repeat() {
         let mut seen = std::collections::HashSet::new();
+        assert_eq!(get("unknown"), None);
         for name in NAMES {
             assert!(seen.insert(name), "`{name}` appears twice in NAMES");
             if name == "none" {
