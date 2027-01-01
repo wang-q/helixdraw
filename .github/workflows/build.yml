@@ -1,43 +1,89 @@
 name: Build
 on: [push, pull_request, workflow_dispatch]
+
 permissions:
   contents: read
 
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_INCREMENTAL: 0
+
 jobs:
   test:
+    name: Full suite (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
-    runs-on: ${{ matrix.os }}
+        os: [ubuntu-24.04, macos-latest, windows-latest]
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - run: cargo test --locked --workspace --all-features
 
   verify:
-    runs-on: ubuntu-latest
+    name: Source and default features
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - run: cargo fmt --all -- --check
+      - run: python3 -B -m unittest discover -s tools -v
+      - run: python3 tools/check_features.py
+      - run: cargo clippy --locked --workspace --all-targets -- -D warnings
       - run: cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
       - run: cargo test --locked --workspace
-      - run: python3 tools/check_features.py
+      - name: Check API documentation with and without raster output
+        env:
+          RUSTDOCFLAGS: -D warnings
+        run: |
+          cargo doc --locked --workspace --no-deps
+          cargo doc --locked --workspace --all-features --no-deps
       - run: cargo run --locked --example area > target/area.svg
-      - run: RUSTDOCFLAGS="-D warnings" cargo doc --locked --no-deps --workspace --all-features
-      - run: rustup target add wasm32-unknown-unknown
-      - run: cargo build --locked --workspace --all-features --target wasm32-unknown-unknown
-      - run: cargo package --locked --workspace
-      - run: python3 tools/check_packages.py
 
   msrv:
-    runs-on: ubuntu-latest
+    name: Minimum Rust version
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - run: rustup toolchain install 1.97.1 --profile minimal
-      - run: cargo +1.97.1 check --locked --workspace --all-targets --all-features
+      - name: Test the version declared by the workspace
+        run: |
+          msrv=$(python3 -c 'import tomllib; print(tomllib.load(open("Cargo.toml", "rb"))["workspace"]["package"]["rust-version"])')
+          rustup toolchain install "$msrv" --profile minimal
+          cargo +"$msrv" test --locked --workspace
+          cargo +"$msrv" test --locked --workspace --all-features
+
+  wasm:
+    name: WebAssembly
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup target add wasm32-unknown-unknown
+      - run: cargo build --locked --workspace --target wasm32-unknown-unknown
+      - run: cargo build --locked --workspace --all-features --target wasm32-unknown-unknown
+
+  package:
+    name: Archives and external consumers
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Fetch optional dependencies for offline clients
+        run: cargo fetch --locked
+      - run: cargo package --locked --workspace
+      - run: python3 -B tools/check_packages.py

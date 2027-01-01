@@ -7,11 +7,13 @@
 
 ```sh
 cargo fmt --all
+cargo clippy --locked --workspace --all-targets -- -D warnings
 cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
 cargo test --locked --workspace
 cargo test --locked --workspace --all-features
 python3 -B -m unittest discover -s tools
 python3 tools/check_features.py
+RUSTDOCFLAGS="-D warnings" cargo doc --locked --workspace --no-deps
 RUSTDOCFLAGS="-D warnings" cargo doc --locked --workspace --all-features --no-deps
 ```
 
@@ -19,13 +21,27 @@ RUSTDOCFLAGS="-D warnings" cargo doc --locked --workspace --all-features --no-de
 再用 `cargo tree --target all` 逐包核对传递依赖。IR、几何和排版的外部依赖只有 `ttf-parser`。
 写出端不引入排版或语言前端，根包与写出端各自通过 `png` 启用光栅化依赖。
 
-[构建工作流](../.github/workflows/build.yml)在 Linux、macOS 和 Windows 上运行全部特性的测试。
-Linux 还核对默认特性、最低工具链、WASM 和归档。单独复查最低工具链和 WASM 时可用下列命令。
+## 持续集成
+
+[构建工作流](../.github/workflows/build.yml)在推送、拉取请求和手动触发时运行。同一分支或拉取请求有新提交时，
+取消仍在执行的旧任务。除三平台测试外，下表中的任务都在 Linux 上运行。
+
+| 任务 | 检查范围 |
+| --- | --- |
+| Full suite | Linux、macOS、Windows 分别跑全特性测试，各自报告结果 |
+| Source and default features | 检查格式、维护工具、跨包依赖和默认特性测试，用两组特性运行 Clippy 和 rustdoc |
+| Minimum Rust version | 从工作区清单读取最低 Rust 版本，实跑默认和全特性测试 |
+| WebAssembly | 用两组特性编译 `wasm32-unknown-unknown`，不执行浏览器测试 |
+| Archives and external consumers | 检查[五份归档](#归档与版本)，运行解包测试和独立调用项目 |
+
+在本地复查最低工具链和 WASM 时可用下列命令。
 
 ```sh
 rustup toolchain install 1.97.1 --profile minimal
-cargo +1.97.1 check --locked --workspace --all-targets --all-features
+cargo +1.97.1 test --locked --workspace
+cargo +1.97.1 test --locked --workspace --all-features
 rustup target add wasm32-unknown-unknown
+cargo build --locked --workspace --target wasm32-unknown-unknown
 cargo build --locked --workspace --all-features --target wasm32-unknown-unknown
 ```
 
@@ -112,9 +128,10 @@ cargo test --locked --workspace --all-features --doc
 变更记在 [CHANGELOG.md](../CHANGELOG.md) 的 `Unreleased`。维护者确定版本时一并核对四条版本要求和
 `Cargo.lock`。[release.toml](../release.toml) 关闭了 cargo-release 的上传步骤，构建工作流也不上传包。
 
-在干净的工作区运行下列命令。
+在干净的工作区运行下列命令。单独核对归档时，第一条命令也会备齐可选特性的依赖。
 
 ```sh
+cargo fetch --locked
 cargo package --locked --workspace
 python3 tools/check_packages.py
 ```
@@ -126,7 +143,7 @@ python3 tools/check_packages.py
 打包失败后，原目录可能仍有上一次的同版本归档。遇到内容或校验值不一致时，重新打包整个工作区。
 
 Cargo 打包时把工作区路径改为注册表版本。脚本只在解压目录中用 `[patch.crates-io]` 指回同批解开的四个子包，
-复制原有锁文件，再离线运行全特性测试。首次核对前先运行全特性测试，备齐依赖缓存。
+复制原有锁文件，再离线运行全特性测试。
 
 随后为五个包各建一个工作区外的调用项目。脚本把五个 README 和四篇指南中的每个
 Rust 代码块原样保存成独立程序，逐一运行。根包示例只依赖 `helixdraw`，仅位图和终端示例

@@ -2,6 +2,8 @@
 
 ## Unreleased - ReleaseDate
 
+- Run the test suites on the minimum Rust toolchain. Check default and
+  raster-enabled builds on WebAssembly and validate archives independently.
 - Run the README and guide examples in independent Cargo projects that
   consume the unpacked crates offline.
 - Check original manifests, release notes and sibling archive checksums
