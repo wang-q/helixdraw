@@ -546,4 +546,61 @@ mod tests {
             assert_eq!(list.baseline, angle.height);
         }
     }
+
+    #[test]
+    fn stacking_a_bar_on_each_side_keeps_the_letter_on_its_baseline() {
+        use helixdraw_ir::MathDraw::{Glyph, Line};
+        for style in [MathStyle::Text, MathStyle::Script] {
+            let opts = LayoutOptions::default().with_style(style);
+            let plain = layout_node(&ord('g'), &opts);
+            let both = layout_overline(
+                &Node::Underline {
+                    body: Box::new(ord('g')),
+                },
+                &opts,
+            );
+            let t = opts.metrics().default_rule_thickness;
+            assert_eq!(both.width, plain.width);
+            assert_eq!(both.depth, plain.depth + 4.5 * t);
+            assert_eq!(both.height, plain.height + 5. * t);
+            let list = crate::to_display_list(&both);
+            let [
+                Glyph { y, .. },
+                Line { y: lower, .. },
+                Line { y: upper, .. },
+            ] = list.items[..]
+            else {
+                panic!()
+            };
+            assert_eq!(y, list.baseline);
+            assert!((lower - y - plain.depth - 4. * t).abs() < 1e-9);
+            assert!((y - upper - plain.height - 3.5 * t).abs() < 1e-9);
+        }
+    }
+
+    #[test]
+    fn the_two_cancel_directions_share_a_zero_advance_overlay() {
+        let opts = LayoutOptions::default();
+        let arg = group("xy");
+        let paths = |label| {
+            let b = layout_enclose(label, &arg, &opts);
+            let BoxContent::HBox(mut items) = b.content else {
+                panic!()
+            };
+            assert_eq!(items[0].width, 0.);
+            assert_eq!(items[1].width, b.width);
+            let BoxContent::Outline {
+                commands,
+                fill: false,
+            } = items.remove(0).content
+            else {
+                panic!()
+            };
+            commands
+        };
+        let up = paths(r"\cancel");
+        let down = paths(r"\bcancel");
+        assert_ne!(up, down);
+        assert_eq!(paths(r"\xcancel"), [up, down].concat());
+    }
 }
