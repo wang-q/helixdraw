@@ -62,3 +62,31 @@ fn rounded_polyline_matches_a_rectangle_with_circular_corners() {
     assert_eq!((err.from, err.to), (points[1], points[2]));
     assert_eq!((err.len, err.need, err.head, err.tail), (12., 13., 6., 7.));
 }
+
+#[test]
+fn rising_and_falling_quarters_join_at_a_level_peak() {
+    let a = P::new(-8., -2.);
+    let peak = P::new(0., 3.);
+    let b = P::new(8., -2.);
+    let wave = resolve(a, vec![geom::sine(a, peak), geom::cosine(peak, b)], false);
+    let (start, arcs) = geom::parabola(a, b, peak);
+    let parabola = resolve(start, arcs, false);
+    let check = |path: &geom::Path, y_at: fn(f32) -> f32, tolerance: f32| {
+        let middle = geom::at(path, 0.5).unwrap();
+        assert!(middle.p.x.abs() < 1e-4 && (middle.p.y - 3.).abs() < 1e-4);
+        assert!(middle.tangent.0 > 0.999 && middle.tangent.1.abs() < 1e-4);
+        assert!(geom::at(path, 0.).unwrap().tangent.1 > 0.);
+        assert!(geom::at(path, 1.).unwrap().tangent.1 < 0.);
+        for i in 0..=16 {
+            let p = geom::at(path, i as f32 / 16.).unwrap().p;
+            let y = y_at(p.x);
+            assert!((p.y - y).abs() < tolerance, "{p:?}, expected {y}");
+        }
+    };
+    check(
+        &wave,
+        |x| -2. + 5. * (x * std::f32::consts::PI / 16.).cos(),
+        0.02,
+    );
+    check(&parabola, |x| 3. - 5. * (x / 8.).powi(2), 1e-5);
+}
