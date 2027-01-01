@@ -85,3 +85,51 @@ impl MarkerOutline {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn slant_precedes_rotation_and_each_subpath_closes_independently() {
+        use OutlineCommand::*;
+        let origin = P::new(1., 0.);
+        let m = MarkerOutline {
+            cmds: vec![
+                Move(origin),
+                Line(P::new(1., 2.)),
+                Close,
+                Move(P::new(2., 0.)),
+                Curve(P::new(3., 0.), P::new(3., 2.), P::new(1., 2.)),
+            ],
+            style: Style {
+                width: 3.,
+                ..Style::default()
+            },
+            lx: 5.,
+            ax: 1.,
+            slant: 0.5,
+            ex: (0., 1.),
+            ey: (-1., 0.),
+        };
+        let Item::Path { subpaths, style } = m.at(P::new(10., 20.)) else {
+            panic!("expected a path")
+        };
+        assert_eq!(style.width, 3.);
+        assert_eq!(
+            subpaths,
+            [
+                Subpath::new(P::new(10., 20.), vec![Seg::Line(P::new(8., 21.))], true),
+                Subpath::new(
+                    P::new(10., 21.),
+                    vec![Seg::Curve {
+                        c1: P::new(10., 22.),
+                        c2: P::new(8., 23.),
+                        to: P::new(8., 21.)
+                    }],
+                    false
+                )
+            ]
+        );
+    }
+}
