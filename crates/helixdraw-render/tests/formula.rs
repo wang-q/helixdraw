@@ -383,3 +383,38 @@ fn a_zero_size_occupies_no_font_resource_in_any_writer() {
     #[cfg(feature = "png")]
     assert!(pixels(&items).pixels().iter().all(|p| p.alpha() == 0));
 }
+
+#[test]
+fn pdf_rejects_nonfinite_color_in_a_grouped_formula_even_on_a_later_page() {
+    let first = after_dashes();
+    let invalid = Rgba::rgb(0., f32::INFINITY, 0.);
+    for (path, rect) in [(BLACK, invalid), (invalid, BLACK)] {
+        let parts = vec![
+            MathDraw::Path {
+                x: 0.,
+                y: 0.,
+                fill: false,
+                color: path,
+                commands: vec![
+                    MathPath::MoveTo { x: 0., y: 0. },
+                    MathPath::LineTo { x: 0.5, y: 0.5 },
+                ],
+            },
+            MathDraw::Rect {
+                x: 0.25,
+                y: 0.75,
+                width: 0.5,
+                height: 0.05,
+                color: rect,
+            },
+        ];
+        let group = [Item::Opacity {
+            items: vec![formula(parts, 0.)],
+            opacity: 0.5,
+            excluded: vec![],
+        }];
+        assert!(group[0].geometry_is_finite());
+        let err = pdf::to_pdf_pages(&[page(&first), page(&group)]).unwrap_err();
+        assert!(err.contains("non-finite"), "{err}");
+    }
+}

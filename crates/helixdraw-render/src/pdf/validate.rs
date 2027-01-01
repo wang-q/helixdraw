@@ -180,4 +180,53 @@ mod tests {
             }
         }
     }
+
+    #[test]
+    fn formula_ink_is_checked_on_every_part_even_with_a_valid_outer_color() {
+        use crate::ir::{Anchor, MathLayout, MathStyle, font::math::FontId};
+        let ink = Rgba::rgb(0., 0., 0.);
+        let bad = Rgba::with_alpha(1., 0., 0., f32::NAN);
+        for (letter, bar, valid) in
+            [(ink, ink, true), (bad, ink, false), (ink, bad, false)]
+        {
+            let parts = MathLayout {
+                width: 1.,
+                height: 1.,
+                depth: 0.,
+                baseline: 1.,
+                axis: 0.25,
+                items: vec![
+                    MathDraw::Glyph {
+                        x: 0.,
+                        y: 1.,
+                        scale: 1.,
+                        font: FontId::MathItalic,
+                        char_code: 'x' as u32,
+                        color: letter,
+                    },
+                    MathDraw::Line {
+                        x: 0.,
+                        y: 0.2,
+                        width: 1.,
+                        thickness: 0.04,
+                        dashed: false,
+                        color: bar,
+                    },
+                ],
+            };
+            let item = Item::Math {
+                pos: P::new(0., 0.),
+                anchor: Anchor::West,
+                size: 12.,
+                rotate: 0.,
+                color: ink,
+                style: MathStyle::Inline,
+                latex: String::new(),
+                metrics: parts.metrics(12.),
+                parts,
+            };
+            assert!(item.geometry_is_finite());
+            assert_eq!(pdf_values_are_finite(&item), valid);
+        }
+    }
 }
