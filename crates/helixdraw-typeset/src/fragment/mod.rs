@@ -21,7 +21,9 @@ pub struct Options<'a> {
     pub cut: Cut,
     pub size: f32,
     pub color: Rgba,
+    /// Available width in logical pixels. Use `None` for natural width.
     pub width: Option<f32>,
+    /// Horizontal alignment of lines within the column.
     pub align: Align,
 }
 
@@ -50,8 +52,10 @@ pub enum Baseline {
 pub enum Part<'a> {
     Text(&'a str),
     Math {
+        /// Label retained in the output item, never parsed during layout.
         source: &'a str,
         style: MathStyle,
+        /// Resolved symbols and structures that determine the visible formula.
         body: Vec<Node>,
     },
     Styled(FontChange, Vec<Self>),
@@ -123,6 +127,7 @@ impl Block {
         self.formula
     }
 
+    /// Width, ascent and descent in logical pixels relative to the first baseline.
     pub fn measure(&self) -> Measure {
         let ext = self.row.extents;
         Measure {
@@ -148,6 +153,9 @@ impl Block {
         }
     }
 
+    /// Place the first baseline at `(x, y)` and append items in drawing order.
+    /// Row extents remain relative to that baseline. Set `more` when more items
+    /// follow on the line so the final text run keeps its measured width.
     pub fn append_to(mut self, row: &mut Row, x: f32, y: f32, more: bool) {
         if more {
             self.keep_last_width();

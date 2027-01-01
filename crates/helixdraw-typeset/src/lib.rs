@@ -1,4 +1,5 @@
-//! Typeset resolved formulas and text fragments in baseline-relative coordinates.
+#![doc = include_str!("../README.md")]
+
 mod contours;
 mod engine;
 pub mod fragment;
