@@ -4,7 +4,8 @@
 
 - Publish all five crates from a version tag through GitHub Actions using
   Trusted Publishing. On retry, verify existing archives and upload only
-  the missing packages before creating the GitHub Release.
+  the missing packages. Recheck the remote tag after registry verification
+  and before creating the GitHub Release.
 
 ## 0.1.0 - 2027-01-01
 

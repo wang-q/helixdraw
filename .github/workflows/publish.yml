@@ -79,5 +79,7 @@ jobs:
         run: |
           tags=$(gh api --paginate 'repos/{owner}/{repo}/releases?per_page=100' --jq '.[].tag_name')
           if ! grep -Fxq -- "$TAG" <<< "$tags"; then
+            current=$(gh api "repos/{owner}/{repo}/commits/refs/tags/$TAG" --jq .sha)
+            test "$current" = "$(git rev-parse HEAD)"
             gh release create "$TAG" --verify-tag --title "$TAG" --notes-file "$RUNNER_TEMP/notes.md"
           fi
