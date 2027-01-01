@@ -300,3 +300,71 @@ fn standalone_fragments_scale_rules_overhangs_and_contours_with_their_viewport()
         assert!(!body.contains("<svg") && !body.contains("<text"));
     }
 }
+
+#[test]
+fn fallback_glyphs_survive_svg_but_require_an_embeddable_face_for_pdf_and_png() {
+    use helixdraw_render::ir::math_font::FontId;
+    for ch in ['文', '🌱', '\u{0378}'] {
+        let glyph = |scale| MathDraw::Glyph {
+            font: FontId::CjkRegular,
+            char_code: ch as u32,
+            color: BLACK,
+            x: 0.,
+            y: 0.75,
+            scale,
+        };
+        let items = [formula(vec![glyph(1.), glyph(0.)], 0.)];
+        let page = page(&items);
+        let svg = svg::to_svg_with_options(page, Default::default()).unwrap();
+        // Local font availability determines which SVG representation is used.
+        let count: usize = ["<path ", "<image ", "<text "]
+            .iter()
+            .map(|tag| svg.matches(tag).count())
+            .sum();
+        assert_eq!(count, 1);
+        if svg.contains("<text ") {
+            assert!(svg.contains(&format!(">{ch}</text>")));
+        }
+        assert!(pdf::to_pdf(page).unwrap_err().contains("CJK-Regular"));
+        #[cfg(feature = "png")]
+        assert!(
+            helixdraw_render::png::to_png(page, 1)
+                .unwrap_err()
+                .contains("CJK-Regular")
+        );
+    }
+}
+
+#[test]
+fn a_zero_size_occupies_no_font_resource_in_any_writer() {
+    use helixdraw_render::ir::math_font::FontId;
+    let mut item = formula(
+        vec![MathDraw::Glyph {
+            font: FontId::CjkRegular,
+            char_code: '汉' as u32,
+            color: BLACK,
+            x: 0.,
+            y: 0.75,
+            scale: 1.,
+        }],
+        0.,
+    );
+    let Item::Math {
+        size,
+        metrics,
+        parts,
+        ..
+    } = &mut item
+    else {
+        panic!()
+    };
+    *size = 0.;
+    *metrics = parts.metrics(*size);
+    let items = [item];
+    let page = page(&items);
+    assert!(!svg::to_svg(page).contains("<g transform="));
+    let pdf = pdf::to_pdf(page).unwrap();
+    assert!(!String::from_utf8_lossy(&pdf).contains("/Type /Font"));
+    #[cfg(feature = "png")]
+    assert!(pixels(&items).pixels().iter().all(|p| p.alpha() == 0));
+}
