@@ -994,4 +994,59 @@ mod tests {
             assert!(x.abs() < 1e-6 && (y - list.height).abs() < 1e-6);
         }
     }
+
+    #[test]
+    fn each_radical_rule_starts_at_its_body_with_or_without_an_index() {
+        use crate::{
+            LayoutOptions,
+            engine::layout,
+            node::Node,
+            tests::{group, ord},
+        };
+        let opts = LayoutOptions::default();
+        let body_width = layout(&[ord('9')], &opts).width;
+        for (index, digits) in [(None, 0), (Some(ord('3')), 1), (Some(group("1234")), 4)]
+        {
+            let node = Node::Sqrt {
+                body: Box::new(ord('9')),
+                index: index.map(Box::new),
+            };
+            let list = to_display_list(&layout(&[node], &opts));
+            let [
+                index @ ..,
+                DisplayItem::Glyph {
+                    char_code: SURD_CHAR,
+                    x: surd,
+                    ..
+                },
+                DisplayItem::Line {
+                    x: bar,
+                    y: bar_y,
+                    width,
+                    thickness,
+                    ..
+                },
+                DisplayItem::Glyph {
+                    x: body,
+                    y: baseline,
+                    ..
+                },
+            ] = list.items.as_slice()
+            else {
+                panic!("unexpected radical layout")
+            };
+            assert_eq!(index.len(), digits);
+            assert!(surd < body && bar_y < baseline && *thickness > 0.);
+            assert_eq!(bar, body);
+            assert_eq!(*width, body_width);
+            assert!((bar + width - list.width).abs() < 1e-6);
+            for item in index {
+                let DisplayItem::Glyph { x, y, scale, .. } = item else {
+                    panic!()
+                };
+                assert!(x < body && y < baseline);
+                assert_eq!(*scale, 0.5);
+            }
+        }
+    }
 }
