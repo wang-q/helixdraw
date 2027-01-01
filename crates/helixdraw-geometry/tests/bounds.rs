@@ -260,3 +260,37 @@ fn square_caps_follow_both_arc_directions_and_the_dashes_inside_the_arc() {
     let dashed = arc(45., 135., Dash::of(&[1., 2.]));
     assert!((dashed.max.y - 10. - SQRT_2).abs() < 1e-5);
 }
+
+#[test]
+fn ordinary_east_anchored_labels_keep_the_advance_and_extend_for_descenders() {
+    use helixdraw_ir::{
+        Anchor,
+        font::{self, Cut, Face},
+    };
+    let bounds = |text: &str, size| {
+        let label = Item::Text {
+            text: text.into(),
+            pos: P::new(100., 50.),
+            size,
+            anchor: Anchor::East,
+            face: Face::Ui,
+            cut: Cut::Plain,
+            rotate: 0.,
+            text_length: None,
+            color: Rgba::rgb(0., 0., 0.),
+        };
+        item_bounds(&label, Font::builtin()).unwrap()
+    };
+    let name = bounds("Homo", 10.);
+    let width = font::text_width("Homo", 10.);
+    assert!((name.max.x - 100.).abs() < 1e-3);
+    assert!((name.min.x - (100. - width)).abs() < 1e-3);
+    assert!(font::ascent() > 0.7 && font::descent() > 0.1);
+    let cap = bounds("H", 20.);
+    let descender = bounds("Hg", 20.);
+    assert!((cap.min.y - (50. - 20. * font::descent())).abs() < 1e-3);
+    assert!((descender.max.y - (50. + 20. * font::ascent())).abs() < 1e-3);
+    // The built-in g reaches 249 units below the baseline in a 1000-unit em.
+    assert!((descender.min.y - (50. - 20. * 0.249)).abs() < 1e-3);
+    assert!(descender.min.y < cap.min.y);
+}
