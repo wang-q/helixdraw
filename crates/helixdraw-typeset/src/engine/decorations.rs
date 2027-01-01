@@ -487,4 +487,63 @@ mod tests {
             );
         }
     }
+
+    #[test]
+    fn the_phase_angle_ends_at_the_body_edge_and_rewinds_before_the_argument() {
+        let opts = LayoutOptions::default();
+        for arg in [ord('g'), group("abc")] {
+            let base = layout_node(&arg, &opts);
+            let phase = layout_enclose(r"\phase", &arg, &opts);
+            assert_eq!(phase.height, base.height);
+            assert!(phase.depth > base.depth && phase.width > base.width);
+            let BoxContent::HBox(parts) = phase.content else {
+                panic!()
+            };
+            let [mark, back, body] = parts.as_slice() else {
+                panic!()
+            };
+            assert_eq!(mark.width, -back.width);
+            assert_eq!(body.width, phase.width);
+            let BoxContent::Outline {
+                commands,
+                fill: true,
+            } = &mark.content
+            else {
+                panic!()
+            };
+            assert_eq!(commands.last(), Some(&PathCommand::Close));
+            let [left, top, right, bottom] = endpoint_bounds(commands);
+            assert_eq!((left, right, bottom), (0., phase.width, phase.depth));
+            assert!((top + base.height).abs() < 1e-10);
+            let BoxContent::HBox(children) = &body.content else {
+                panic!()
+            };
+            assert_eq!(children[1].width, base.width);
+            assert!(children[0].width > (bottom - top) / 2.);
+        }
+    }
+
+    #[test]
+    fn actuarial_angles_keep_the_body_depth_even_when_ink_extends_below_it() {
+        let opts = LayoutOptions::default();
+        for arg in [group(""), group("g1")] {
+            let angle = layout_enclose(r"\angl", &arg, &opts);
+            let BoxContent::Angl {
+                path_commands,
+                body,
+            } = &angle.content
+            else {
+                panic!()
+            };
+            assert_eq!(angle.width, body.width.max(0.3));
+            assert_eq!(angle.depth, body.depth);
+            assert_eq!(
+                endpoint_bounds(path_commands),
+                [0., -body.height - 0.1, angle.width, body.depth + 0.3]
+            );
+            let list = crate::to_display_list(&angle);
+            assert!((list.depth - angle.depth - 0.3).abs() < 1e-9);
+            assert_eq!(list.baseline, angle.height);
+        }
+    }
 }
