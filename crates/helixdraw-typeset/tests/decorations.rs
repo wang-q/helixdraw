@@ -30,6 +30,16 @@ fn positions(result: &MathLayout) -> Vec<(u32, f64)> {
         .collect()
 }
 
+fn endpoints(commands: &[MathPath]) -> impl Iterator<Item = (f64, f64)> + '_ {
+    commands.iter().filter_map(|cmd| match *cmd {
+        MathPath::MoveTo { x, y }
+        | MathPath::LineTo { x, y }
+        | MathPath::QuadTo { x, y, .. }
+        | MathPath::CubicTo { x, y, .. } => Some((x, y)),
+        MathPath::Close => None,
+    })
+}
+
 #[test]
 fn cancellation_strokes_extend_past_a_group_without_shifting_its_letters() {
     for body in ["x", "abc"] {
@@ -134,14 +144,7 @@ fn wide_accents_and_braces_stay_on_the_requested_side() {
             else {
                 panic!("missing mark")
             };
-            for command in commands {
-                let dy = match command {
-                    MathPath::MoveTo { y, .. }
-                    | MathPath::LineTo { y, .. }
-                    | MathPath::CubicTo { y, .. }
-                    | MathPath::QuadTo { y, .. } => *y,
-                    MathPath::Close => continue,
-                };
+            for (_, dy) in endpoints(commands) {
                 assert_eq!(*y + dy < set.baseline, above);
             }
         }
@@ -290,14 +293,7 @@ fn extensible_relations_center_both_labels_on_the_longer_span() {
         assert!(x.abs() < 1e-6 && (y - long.baseline + long.axis).abs() < 1e-6);
         let mut left = f64::INFINITY;
         let mut right = f64::NEG_INFINITY;
-        for cmd in commands {
-            let x = match cmd {
-                MathPath::MoveTo { x, .. }
-                | MathPath::LineTo { x, .. }
-                | MathPath::CubicTo { x, .. }
-                | MathPath::QuadTo { x, .. } => *x,
-                MathPath::Close => continue,
-            };
+        for (x, _) in endpoints(commands) {
             left = left.min(x);
             right = right.max(x);
         }
@@ -327,6 +323,68 @@ fn extensible_relations_center_both_labels_on_the_longer_span() {
                 (x - start - index as f64 * advance).abs() < 1e-5,
                 "{kind:?} {i}"
             );
+        }
+    }
+}
+
+#[test]
+fn paired_stretchy_accents_cover_narrow_and_wide_bodies_on_both_sides() {
+    for text in ["i", "ABCD"] {
+        let normal = draw(letters(text));
+        for (over, under, mark) in [
+            (r"\overgroup", r"\undergroup", '⏜'),
+            (r"\overleftarrow", r"\underleftarrow", '←'),
+            (r"\overrightarrow", r"\underrightarrow", '→'),
+            (r"\overleftrightarrow", r"\underleftrightarrow", '↔'),
+            (r"\overlinesegment", r"\underlinesegment", '―'),
+            (r"\overbracket", r"\underbracket", '⎴'),
+        ] {
+            let above = draw(Node::Accent {
+                label: over.into(),
+                mark,
+                is_shifty: None,
+                is_stretchy: Some(true),
+                base: Box::new(letters(text)),
+            });
+            let below = draw(Node::AccentUnder {
+                label: under.into(),
+                mark,
+                is_shifty: None,
+                is_stretchy: Some(true),
+                base: Box::new(letters(text)),
+            });
+            assert_eq!(above.width, below.width);
+            assert_eq!(positions(&above), positions(&below));
+            assert!(
+                above.height > normal.height && below.depth > normal.depth,
+                "{over} {under}"
+            );
+            assert!(above.width >= normal.width);
+            let pad = (above.width - normal.width) * 0.5;
+            assert!((positions(&above)[0].1 - pad).abs() < 1e-6);
+            for (list, top) in [(&above, true), (&below, false)] {
+                let Some(MathDraw::Path {
+                    x,
+                    y,
+                    commands,
+                    fill: true,
+                    ..
+                }) = list.items.last()
+                else {
+                    panic!("{over}")
+                };
+                let (mut left, mut right) = (f64::INFINITY, f64::NEG_INFINITY);
+                for (dx, dy) in endpoints(commands) {
+                    left = left.min(x + dx);
+                    right = right.max(x + dx);
+                    assert_eq!(y + dy < list.baseline, top, "{over} {under}");
+                }
+                assert!(
+                    left.abs() < 0.01 && (right - list.width).abs() < 0.01,
+                    "{over} {under} {left} {right} {}",
+                    list.width
+                );
+            }
         }
     }
 }
