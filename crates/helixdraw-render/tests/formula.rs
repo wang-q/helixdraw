@@ -464,3 +464,68 @@ fn pdf_distinguishes_a_missing_formula_face_from_a_missing_glyph() {
         assert_eq!(pdf::to_pdf(page(&items)).unwrap_err(), expected);
     }
 }
+
+#[test]
+fn each_part_uses_its_own_color_and_opacity() {
+    let ink = Rgba::with_alpha(0., 1., 0., 0.5);
+    let mut letter = glyph(FontId::MathItalic, 'x', 1.);
+    let MathDraw::Glyph { color, .. } = &mut letter else {
+        unreachable!()
+    };
+    *color = ink;
+    let parts = [
+        letter,
+        MathDraw::Line {
+            x: 0.,
+            y: 0.5,
+            width: 1.,
+            thickness: 0.05,
+            color: ink,
+            dashed: false,
+        },
+        MathDraw::Rect {
+            x: 0.25,
+            y: 0.25,
+            width: 0.5,
+            height: 0.5,
+            color: ink,
+        },
+        MathDraw::Path {
+            x: 0.,
+            y: 0.,
+            fill: true,
+            color: ink,
+            commands: vec![
+                MathPath::MoveTo { x: 0., y: 0. },
+                MathPath::LineTo { x: 0.5, y: 0. },
+                MathPath::LineTo { x: 0., y: 0.5 },
+                MathPath::Close,
+            ],
+        },
+    ];
+    for part in parts {
+        let mut items = [formula(vec![part], 0.)];
+        let Item::Math { color, .. } = &mut items[0] else {
+            unreachable!()
+        };
+        *color = Rgba::with_alpha(1., 0., 0., 0.25);
+        let xml = svg::to_svg(page(&items));
+        assert!(xml.contains("rgba(0,255,0,0.5)"), "{xml}");
+        assert!(!xml.contains("rgba(255,0,0,0.25)"));
+        let bytes = pdf::to_pdf(page(&items)).unwrap();
+        let out = String::from_utf8_lossy(&bytes);
+        assert!(
+            out.contains("0 1 0 rg") && out.contains("/ca 0.5"),
+            "{items:?}"
+        );
+        #[cfg(feature = "png")]
+        {
+            let pix = pixels(&items);
+            let pixel = pix.pixels().iter().max_by_key(|p| p.alpha()).unwrap();
+            assert_eq!(
+                (pixel.red(), pixel.green(), pixel.blue(), pixel.alpha()),
+                (0, 128, 0, 128)
+            );
+        }
+    }
+}
