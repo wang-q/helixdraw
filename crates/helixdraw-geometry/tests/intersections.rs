@@ -118,3 +118,20 @@ fn a_shared_curve_span_is_distinguished_from_a_shared_endpoint() {
         meet::crossings(other, cubic, |_, _, _| panic!()).unwrap();
     }
 }
+
+#[test]
+fn a_line_intersection_keeps_its_parameters_when_the_drawing_is_enlarged() {
+    for span in [16., 2f32.powi(72), 2f32.powi(126)] {
+        let horizontal = Seg::Line {
+            a: P::new(-span, 0.),
+            b: P::new(span, 0.),
+        };
+        let vertical = Seg::Line {
+            a: P::new(span * 0.5, -span),
+            b: P::new(span * 0.5, span),
+        };
+        let mut hits = vec![];
+        meet::crossings(horizontal, vertical, |t, u, p| hits.push((t, u, p))).unwrap();
+        assert_eq!(hits, [(0.75, 0.5, P::new(span * 0.5, 0.))], "{span}");
+    }
+}

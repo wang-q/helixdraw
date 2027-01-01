@@ -2,6 +2,8 @@
 
 ## Unreleased - ReleaseDate
 
+- Preserve line intersections when large finite coordinates would overflow
+  single-precision products or sums.
 - Keep projecting square dash caps on scatter circles that cross the edge of a
   clip.
 - Keep the short vertical relation at its original size inside a font

@@ -446,19 +446,20 @@ pub fn crossings(
 }
 
 fn line_line(a1: P, a2: P, b1: P, b2: P) -> Option<(f64, f64, P)> {
-    let (rx, ry) = (a2.x - a1.x, a2.y - a1.y);
-    let (sx, sy) = (b2.x - b1.x, b2.y - b1.y);
-    let den = rx * sy - ry * sx;
+    // Even finite f32 segments can overflow their cross product or midpoint.
+    let [a1, a2, b1, b2] = [a1, a2, b1, b2].map(point);
+    let (r, s) = (sub(a2, a1), sub(b2, b1));
+    let den = cross(r, s);
     // Zero means parallel, or the same edge twice, which is not a
     // crossing either. The bound is relative to the two lengths,
     // so a long edge and a short one are judged by the angle
     // between them rather than by the numbers they happen to have.
-    if den.abs() <= 1e-9 * (rx.hypot(ry) * sx.hypot(sy)).max(1e-9) {
+    if den.abs() <= 1e-9 * (r[0].hypot(r[1]) * s[0].hypot(s[1])).max(1e-9) {
         return None;
     }
-    let (qx, qy) = (b1.x - a1.x, b1.y - a1.y);
-    let t = (qx * sy - qy * sx) / den;
-    let u = (qx * ry - qy * rx) / den;
+    let offset = sub(b1, a1);
+    let t = cross(offset, s) / den;
+    let u = cross(offset, r) / den;
     if !(-1e-5..=1.0 + 1e-5).contains(&t) || !(-1e-5..=1.0 + 1e-5).contains(&u) {
         return None;
     }
@@ -466,16 +467,16 @@ fn line_line(a1: P, a2: P, b1: P, b2: P) -> Option<(f64, f64, P)> {
     // when both roots are interior, average their roundoff.
     let tc = t.clamp(0.0, 1.0);
     let uc = u.clamp(0.0, 1.0);
-    let pa = P::new(a1.x + tc * rx, a1.y + tc * ry);
-    let pb = P::new(b1.x + uc * sx, b1.y + uc * sy);
-    let p = if tc != t {
+    let pa = lerp(a1, a2, tc);
+    let pb = lerp(b1, b2, uc);
+    let [x, y] = if tc != t {
         pa
     } else if uc != u {
         pb
     } else {
-        P::new((pa.x + pb.x) / 2.0, (pa.y + pb.y) / 2.0)
+        lerp(pa, pb, 0.5)
     };
-    Some((tc.into(), uc.into(), p))
+    Some((tc, uc, P::new(x as f32, y as f32)))
 }
 
 pub fn segments(path: &super::Path) -> Vec<Seg> {
@@ -529,6 +530,10 @@ mod tests {
         let p = P::new(1., 0.);
         let cut = |x| line_line(o, p, P::new(x, -1.), P::new(x, 1.));
         assert_eq!(cut(1.000001), Some((1., 0.5, p)));
+        assert_eq!(
+            line_line(P::new(1.000001, -1.), P::new(1.000001, 1.), o, p),
+            Some((0.5, 1., p))
+        );
         assert!(cut(1.001).is_none());
         assert!(line_line(o, p, o, p).is_none());
         let diagonal = Seg::Line {
@@ -681,5 +686,15 @@ mod tests {
         assert_eq!(circle_cubic(o, 2., arch, miss), 3.);
         assert_eq!(circle_line(o, 2., P::new(9., 4.), P::new(3., 4.), miss), 5.);
         assert_eq!(circle_line(o, 2., P::new(3., 4.), P::new(9., 4.), miss), 5.);
+    }
+
+    #[test]
+    fn line_crossings_stay_finite_when_the_two_estimates_overflow_their_sum() {
+        let dx = 2f32.powi(120);
+        for x in [2f32.powi(127), -2f32.powi(127)] {
+            let (a, b) = (P::new(x - dx, 0.), P::new(x + dx, 0.));
+            let (c, d) = (P::new(x, -1.), P::new(x, 1.));
+            assert_eq!(line_line(a, b, c, d), Some((0.5, 0.5, P::new(x, 0.))));
+        }
     }
 }
