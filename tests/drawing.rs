@@ -103,6 +103,50 @@ fn an_unrelated_document_cannot_be_labeled_as_a_drawing() {
 }
 
 #[test]
+fn angle_strokes_scale_in_fragments_and_pages() -> Result<(), String> {
+    use helixdraw::{ir::Anchor, typeset::prepare};
+
+    let body = "ABC"
+        .chars()
+        .map(|ch| Node::Ord {
+            glyph: Glyph::new(ch),
+            mode: Mode::Math,
+        })
+        .collect();
+    let angle = Node::Enclose {
+        label: r"\angl".into(),
+        body: Box::new(Node::OrdGroup { body }),
+    };
+    let color = Rgba::rgb(0., 0., 0.);
+    let style = MathStyle::Display;
+    let parts = prepare(&[angle], color, style)?;
+    let font = Font::builtin();
+    for (size, width) in [(10., "0.4"), (30., "1.2")] {
+        let items = [Item::Math {
+            pos: P::new(200., 100.),
+            anchor: Anchor::West,
+            latex: String::new(),
+            size,
+            color,
+            style,
+            rotate: 0.,
+            metrics: parts.metrics(size),
+            parts: parts.clone(),
+        }];
+        let page = Drawing {
+            bounds: geometry::bounds_of(&items, font).unwrap(),
+            items: &items,
+            font,
+        };
+        let expected = format!(r#"stroke-width="{width}""#);
+        for xml in [svg::formula_fragment(&parts, size).body, svg::to_svg(page)] {
+            assert_eq!(xml.matches(&expected).count(), 1, "{xml}");
+        }
+    }
+    Ok(())
+}
+
+#[test]
 fn rotating_a_prepared_radical_keeps_its_ink_and_selectable_digits() -> Result<(), String>
 {
     use helixdraw::{ir::Anchor, typeset::prepare};
