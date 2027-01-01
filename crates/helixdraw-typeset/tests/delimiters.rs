@@ -137,3 +137,66 @@ fn inner_middle_fences_do_not_take_the_outer_height_or_add_outer_spacing() {
         1
     );
 }
+
+#[test]
+fn fixed_fences_select_the_requested_face_and_grow_without_a_body() {
+    let fixed = |size, delim: &str| Node::DelimSizing {
+        size,
+        delim: delim.into(),
+        mclass: "mopen".into(),
+    };
+    let mut previous = [0.; 2];
+    for size in 1..=4 {
+        let set = typeset(
+            &[
+                fixed(size, "."),
+                fixed(size, "("),
+                fixed(size, "|"),
+                fixed(size, "‖"),
+            ],
+            20.,
+            INK,
+            MathStyle::Inline,
+        )
+        .unwrap();
+        let [
+            MathPart::Glyph {
+                ch: '(', face, at, ..
+            },
+            single,
+            double,
+        ] = set.parts.as_slice()
+        else {
+            panic!("unexpected fence parts for size {size}")
+        };
+        assert_eq!(face, &format!("Size{size}-Regular"));
+        assert_eq!(at.x, 0.);
+        for (i, bar) in [single, double].iter().enumerate() {
+            let MathPart::Path {
+                cmds,
+                fill: true,
+                color,
+                ..
+            } = bar
+            else {
+                panic!("expected an outline for size {size}")
+            };
+            assert_eq!(*color, INK);
+            let mut xs = Vec::new();
+            for cmd in cmds {
+                if let PathCmd::Move(p) | PathCmd::Line(p) = cmd {
+                    xs.push(p.x);
+                }
+            }
+            xs.sort_by(f32::total_cmp);
+            // Count separate ink bands across a horizontal section at 20 px/em.
+            assert!(!xs.is_empty());
+            assert_eq!(xs.windows(2).filter(|x| x[1] - x[0] > 2.).count(), i);
+            let (bottom, top) = span(cmds);
+            assert!(bottom < 0. && top > 0.);
+            assert!(top - bottom > previous[i], "{size} {i}");
+            previous[i] = top - bottom;
+        }
+        assert!((previous[0] - previous[1]).abs() < 0.01);
+    }
+}
