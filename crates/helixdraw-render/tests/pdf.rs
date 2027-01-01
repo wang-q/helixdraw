@@ -461,3 +461,42 @@ fn aliased_text_keeps_one_cid_and_preserves_the_original_runs() {
         assert!(out.contains("BDC") && out.contains("EMC"));
     }
 }
+
+#[test]
+fn nonfinite_text_line_and_gradient_values_fail_on_a_valid_page() {
+    use helixdraw_render::ir::Paint;
+    let mut bad_size = label("x");
+    let Item::Text { size, .. } = &mut bad_size else {
+        unreachable!()
+    };
+    // A negative infinity must fail validation before the zero-size shortcut.
+    *size = f32::NEG_INFINITY;
+    let line = Item::Line {
+        pts: vec![P::new(0., 0.), P::new(f32::NAN, 10.)],
+        closed: false,
+        style: Style {
+            stroke: Some(BLUE),
+            ..Style::default()
+        },
+    };
+    let gradient = Item::Rect {
+        min: P::new(0., 0.),
+        max: P::new(10., 10.),
+        radius: 0.,
+        style: Style {
+            fill: Some(Paint::Shade {
+                top: BLUE,
+                bottom: Rgba::with_alpha(1., 0., 0., f32::NAN),
+                angle: 0.,
+            }),
+            ..Style::default()
+        },
+    };
+    for item in [bad_size, line, gradient] {
+        let error = pdf::to_pdf(page(std::slice::from_ref(&item))).unwrap_err();
+        assert!(
+            error.contains("contains a non-finite number"),
+            "{item:?}: {error}"
+        );
+    }
+}

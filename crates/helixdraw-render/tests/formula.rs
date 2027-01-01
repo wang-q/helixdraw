@@ -418,3 +418,17 @@ fn pdf_rejects_nonfinite_color_in_a_grouped_formula_even_on_a_later_page() {
         assert!(err.contains("non-finite"), "{err}");
     }
 }
+
+#[test]
+fn pdf_validates_alpha_on_individual_glyphs() {
+    let glyph = MathDraw::Glyph {
+        font: helixdraw_render::ir::math_font::FontId::MathItalic,
+        char_code: 'x' as u32,
+        x: 0.,
+        y: 0.75,
+        scale: 1.,
+        color: Rgba::with_alpha(0., 0., 0., f32::NAN),
+    };
+    let error = pdf::to_pdf(page(&[formula(vec![glyph], 0.)])).unwrap_err();
+    assert!(error.contains("contains a non-finite number"), "{error}");
+}

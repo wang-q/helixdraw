@@ -290,3 +290,18 @@ fn a_small_nonzero_phase_is_preserved_at_the_same_precision_as_the_dash() {
         assert!(pdf.contains(&format!("[0.003 0.004] {phase} d")));
     }
 }
+
+#[test]
+fn out_of_range_finite_color_channels_are_clamped_in_both_formats() {
+    let line = Item::Line {
+        pts: vec![P::new(0., 0.), P::new(10., 0.)],
+        closed: false,
+        style: Style {
+            stroke: Some(Rgba::rgb(1.5, -0.5, 0.25)),
+            ..Style::default()
+        },
+    };
+    let (xml, pdf) = export(&[line]);
+    assert!(xml.contains(r##"stroke="#ff0040""##));
+    assert!(pdf.contains("1 0 0.25 RG"));
+}
