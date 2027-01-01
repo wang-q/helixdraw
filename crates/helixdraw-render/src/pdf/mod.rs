@@ -698,6 +698,34 @@ fn write_resources(
 mod tests {
     use super::*;
 
+    /// Inspect a single page's operators without its document or page wrapper.
+    pub(super) fn stream(items: &[Item], draw: impl FnOnce(&mut Ctx<'_>)) -> String {
+        let mut content = Content::new();
+        let mut pdf = Pdf::new();
+        let mut refs = Refs::default();
+        let mut fonts = Fonts::new(crate::font::Font::builtin());
+        for item in items {
+            fonts.collect(item).unwrap();
+        }
+        fonts.write(&mut pdf, &mut refs).unwrap();
+        draw(&mut Ctx {
+            content: &mut content,
+            page: Rect::new(0., 0., 100., 100.),
+            pdf: &mut pdf,
+            refs: &mut refs,
+            fonts: &fonts,
+            resources: &mut Resources::default(),
+            mask: None,
+            matrix: [1., 0., 0., 1., 0., 0.],
+            current: Some(GState {
+                fill: 1.,
+                stroke: 1.,
+                mask: None,
+            }),
+        });
+        String::from_utf8(content.finish().to_vec()).unwrap()
+    }
+
     #[test]
     fn degenerate_mask_rectangles_get_a_nonzero_margin_only_on_flat_axes() {
         let b = rect_of(P::new(0., 1.), P::new(0., 9.));

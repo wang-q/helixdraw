@@ -585,4 +585,108 @@ mod tests {
         assert_eq!(bounds.max.x, 5.);
         assert!((bounds.max.y - 4. - 2_f32.sqrt()).abs() < 1e-5);
     }
+
+    use super::super::tests::stream;
+    use crate::ir::{Cap, Dash, Join, Seg as Step, Subpath};
+
+    #[test]
+    fn compound_paint_lifts_the_pen_and_applies_the_rule_once() {
+        let contours = vec![
+            Subpath::new(
+                P::new(1., 2.),
+                vec![Step::Line(P::new(9., 2.)), Step::Line(P::new(4., 8.))],
+                true,
+            ),
+            Subpath::new(
+                P::new(3., 3.),
+                vec![Step::Curve {
+                    c1: P::new(3., 5.),
+                    c2: P::new(6., 5.),
+                    to: P::new(6., 3.),
+                }],
+                false,
+            ),
+        ];
+        let ink = Rgba::rgb(1., 0., 0.);
+        for (fillrule, stroke, op) in [
+            (FillRule::EvenOdd, Some(ink), "B*"),
+            (FillRule::EvenOdd, None, "f*"),
+            (FillRule::NonZero, Some(ink), "B"),
+            (FillRule::NonZero, None, "f"),
+        ] {
+            let style = Style {
+                stroke,
+                fill: Some(Paint::Solid(ink)),
+                fillrule,
+                ..Style::default()
+            };
+            let item = Item::Path {
+                subpaths: contours.clone(),
+                style: style.clone(),
+            };
+            let path = geom::resolve(&item).unwrap();
+            let output = stream(&[], |ctx| ctx.shape(&item, &path, &style).unwrap());
+            assert!(
+                output.trim_end().ends_with(&format!(
+                    "1 2 m\n9 2 l\n4 8 l\nh\n3 3 m\n3 5 6 5 6 3 c\n{op}"
+                )),
+                "{output}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_reverse_semicircle_moves_once_then_emits_two_tangent_cubics() {
+        let path = geom::Path {
+            closed: false,
+            segs: vec![Seg::Arc {
+                center: P::new(10., 10.),
+                r: 5.,
+                from: 0.,
+                sweep: -180.,
+            }],
+        };
+        let output = stream(&[], |ctx| ctx.emit(&path).unwrap());
+        let mut lines = output.lines();
+        assert_eq!(lines.next(), Some("15 10 m"));
+        for expected in [
+            [15., 7.238576, 12.761424, 5., 10., 5.],
+            [7.238576, 5., 5., 7.238576, 5., 10.],
+        ] {
+            let cubic = lines.next().unwrap().strip_suffix(" c").unwrap();
+            let coords: Vec<f32> = cubic
+                .split_whitespace()
+                .map(|n| n.parse().unwrap())
+                .collect();
+            assert_eq!(coords.len(), 6);
+            for (actual, target) in coords.into_iter().zip(expected) {
+                assert!((actual - target).abs() < 1e-4, "{output}");
+            }
+        }
+        assert_eq!(lines.next(), None);
+    }
+
+    #[test]
+    fn a_solid_pen_resets_the_dashed_pens_phase_caps_and_joins() {
+        let mut pen = Stroke {
+            color: Rgba::rgb(0., 0., 0.),
+            width: 2.5,
+            cap: Cap::Rect,
+            join: Join::Bevel,
+            miterlimit: 7.,
+            dash: Dash::of(&[6., 2.]),
+            dashphase: 1.5,
+        };
+        let output = stream(&[], |ctx| {
+            ctx.stroke_state(&pen);
+            pen.cap = Cap::Round;
+            pen.join = Join::Round;
+            pen.dash = None;
+            ctx.stroke_state(&pen);
+        });
+        assert_eq!(
+            output.trim(),
+            "2.5 w\n2 J\n2 j\n7 M\n[6 2] 1.5 d\n2.5 w\n1 J\n1 j\n7 M\n[] 0 d"
+        );
+    }
 }
