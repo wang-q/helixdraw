@@ -121,3 +121,77 @@ fn measured_and_painted_arrowheads_use_the_same_box() {
         }
     }
 }
+
+#[test]
+fn a_formula_and_an_italic_run_share_the_layout_frame_but_not_the_ink() {
+    use helixdraw_geometry::{
+        bounds::{turned, words_box},
+        bounds_of,
+    };
+    use helixdraw_ir::{
+        Anchor, MathDraw, MathLayout, MathStyle,
+        font::{Cut, Face},
+    };
+    let font = Font::builtin();
+    let pos = P::new(50., 10.);
+    let color = Rgba::rgb(0., 0., 0.);
+    let anchor = Anchor::East;
+    let size = 20.;
+    let label = Item::Text {
+        pos,
+        anchor,
+        color,
+        size,
+        rotate: -90.,
+        face: Face::Serif,
+        cut: Cut::Italic,
+        text: "jf".into(),
+        text_length: Some(40.),
+    };
+    let placed = label.text_placement(font).unwrap();
+    let line = words_box(&label, font).unwrap();
+    assert_eq!((line.min.x, line.max.x), (10., 50.));
+    let width = 2.;
+    let height = f64::from(Face::Serif.ascent(font));
+    let depth = f64::from(Face::Serif.descent(font));
+    let parts = MathLayout {
+        baseline: height,
+        axis: 0.25,
+        width,
+        height,
+        depth,
+        items: vec![MathDraw::Line {
+            x: 0.,
+            y: height,
+            width,
+            thickness: 0.04,
+            dashed: false,
+            color,
+        }],
+    };
+    let formula = Item::Math {
+        pos,
+        anchor,
+        color,
+        size,
+        rotate: -90.,
+        latex: String::new(),
+        style: MathStyle::Inline,
+        metrics: parts.metrics(size),
+        parts,
+    };
+    assert_eq!(words_box(&formula, font), Some(line));
+    assert_eq!(turned(line, 0.), line);
+    let frame = turned(line, -90.);
+    let rule = item_bounds(&formula, font).unwrap();
+    let ink = item_bounds(&label, font).unwrap();
+    assert!(
+        (rule.min.y - frame.min.y).abs() < 1e-4
+            && (rule.max.y - frame.max.y).abs() < 1e-4
+    );
+    assert!(ink.min.y < frame.min.y && ink.max.y > frame.max.y);
+    assert!(placed.gap.unwrap() > 0.);
+    let combined = bounds_of(&[formula, label], font).unwrap();
+    assert_eq!((combined.min.y, combined.max.y), (ink.min.y, ink.max.y));
+    assert_eq!(words_box(&disk(0.), font), None);
+}
