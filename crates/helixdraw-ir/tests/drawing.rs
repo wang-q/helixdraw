@@ -204,14 +204,26 @@ fn shared_markers_keep_order_and_per_point_channels() {
         None,
     );
     batch.translate(P::new(2., -3.));
+    assert_eq!(batch.centers(), &[P::new(3., -1.); 2]);
     assert_eq!(batch.paths().len(), 2);
     for (item, (radius, color)) in batch.paths().zip([(2., red), (4., blue)]) {
         let Item::Circle { center, r, style } = item else {
             unreachable!()
         };
         assert_eq!((center, r), (P::new(3., -1.), radius));
-        assert!(matches!(style.fill,Some(Paint::Solid(c)) if c==color));
+        assert_eq!(style.fill, Some(Paint::Solid(color)));
     }
+
+    // Both centers coincide. Only the larger radius determines the frame.
+    let frame = batch.extremes().unwrap().map(|item| {
+        let Item::Circle { center, r, .. } = item else {
+            panic!()
+        };
+        assert_eq!(r, 0.);
+        center
+    });
+    assert_eq!(frame, [P::new(-1., -5.), P::new(7., 3.)]);
+    assert!(geometry_is_finite(&Item::Markers(Box::new(batch))));
 }
 
 #[test]
@@ -226,6 +238,23 @@ fn mismatched_channels_fail_at_construction() {
     };
     Markers::new(
         vec![P::new(0., 0.); 2],
+        MarkerKind::Circles(Box::new(disks)),
+        None,
+    );
+}
+
+#[test]
+#[should_panic(expected = "one color per center")]
+fn surplus_colors_fail_at_construction() {
+    use helixdraw_ir::{Disks, MarkerKind, Markers, Style};
+    let disks = Disks {
+        radius: 1.,
+        radii: None,
+        colors: Some(vec![Rgba::rgb(1., 0., 0.); 2]),
+        style: Style::default(),
+    };
+    Markers::new(
+        vec![P::new(1., 1.)],
         MarkerKind::Circles(Box::new(disks)),
         None,
     );
