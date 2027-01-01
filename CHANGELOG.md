@@ -2,6 +2,8 @@
 
 ## Unreleased - ReleaseDate
 
+- Check original manifests, release notes and sibling archive checksums
+  before replacing registry packages with local paths.
 - Check direct workspace dependencies and exact sibling versions in addition
   to the resolved feature trees.
 - Forbid unsafe Rust in all five packages, including examples and tests.

@@ -119,10 +119,11 @@ cargo package --locked --workspace
 python3 tools/check_packages.py
 ```
 
-[归档检查](../tools/check_packages.py)在临时目录解开五份 `.crate`，逐一核对许可、声明及字体文件。
+[归档检查](../tools/check_packages.py)需要 Python 3.11.4 或更新版本。它在临时目录解开五份 `.crate`，逐一核对许可、声明及字体文件。
 脚本按路径和内容比较各包 `src/`、`tests/` 和 `examples/` 中的 Rust 文件，
 以及 `README.md`、`docs/` 中的 Markdown 文件和 `tests/fixtures/` 下的全部测试素材。
-打包失败后，原目录可能仍有上一次的同版本归档，脚本会在测试前指出第一个不一致的文件。
+脚本还会比较每个包的 `Cargo.toml.orig`、仓库清单和更新记录，并用归档里的 `Cargo.lock` 核对同批依赖包的 SHA-256。
+打包失败后，原目录可能仍有上一次的同版本归档。遇到内容或校验值不一致时，重新打包整个工作区。
 
 Cargo 打包时把工作区路径改为注册表版本。脚本只在解压目录中用 `[patch.crates-io]` 指回同批解开的四个子包，
 复制原有锁文件，再离线运行全特性测试。首次核对前先运行全特性测试，备齐依赖缓存。

@@ -1,18 +1,22 @@
 """Verify the contents and public API of the five local Cargo archives."""
+import hashlib
 import json
 from pathlib import Path
 import shutil
 import subprocess
 import tarfile
 import tempfile
+import tomllib
+
+from check_features import SIBLINGS
 
 ROOT = Path(__file__).resolve().parent.parent
 
 
-def check_test_inputs(name, source, packed):
+def check_inputs(name, source, packed):
     # A failed package build can leave stale archives with the same version.
     patterns = (
-        "README.md", "src/**/*.rs", "tests/**/*.rs", "tests/fixtures/**/*",
+        "README.md", "CHANGELOG.md", "src/**/*.rs", "tests/**/*.rs", "tests/fixtures/**/*",
         "examples/**/*.rs", "docs/**/*.md",
     )
 
@@ -25,6 +29,11 @@ def check_test_inputs(name, source, packed):
         }
 
     expected, actual = files(source), files(packed)
+    manifest = Path("Cargo.toml")
+    expected[manifest] = (source / manifest).read_bytes()
+    original = packed / "Cargo.toml.orig"
+    if original.is_file():
+        actual[manifest] = original.read_bytes()
     for path in sorted(expected | actual):
         if expected.get(path) != actual.get(path):
             raise SystemExit(
@@ -32,10 +41,21 @@ def check_test_inputs(name, source, packed):
             )
 
 
+def check_siblings(name, packed, checksums):
+    # Compare Cargo's registry checksums before replacing them with local paths.
+    with (packed / "Cargo.lock").open("rb") as lock:
+        entries = tomllib.load(lock)["package"]
+    locked = {entry["name"]: entry.get("checksum") for entry in entries}
+    mismatches = sorted(dep for dep in SIBLINGS[name] if locked.get(dep) != checksums[dep])
+    if mismatches:
+        raise SystemExit(f"Inconsistent archives in {name}/Cargo.lock: {mismatches}. "
+                         "Rebuild the packages together.")
+
+
 def check_contents(packages):
     for name, path in packages.items():
         source = ROOT if name == "helixdraw" else ROOT / "crates" / name
-        check_test_inputs(name, source, path)
+        check_inputs(name, source, path)
         if (path / "LICENSE").read_bytes() != (ROOT / "LICENSE").read_bytes():
             raise SystemExit(f"Incorrect license in {name}")
         if (path / "ref").exists():
@@ -65,12 +85,19 @@ def main():
     target = Path(metadata["target_directory"])
     with tempfile.TemporaryDirectory(prefix="helixdraw-packages-") as tmp:
         packages = {}
+        checksums = {}
         for package in metadata["packages"]:
             stem = f"{package['name']}-{package['version']}"
-            with tarfile.open(target / "package" / f"{stem}.crate") as archive:
+            path = target / "package" / f"{stem}.crate"
+            if not path.is_file():
+                raise SystemExit(f"Missing {path}. Run cargo package --locked --workspace.")
+            checksums[package["name"]] = hashlib.sha256(path.read_bytes()).hexdigest()
+            with tarfile.open(path) as archive:
                 archive.extractall(tmp, filter="data")
             packages[package["name"]] = Path(tmp) / stem
         check_contents(packages)
+        for name, directory in packages.items():
+            check_siblings(name, directory, checksums)
 
         # Cargo replaces path dependencies with registry versions in archives.
         # Only resolve sibling packages from this extraction, retaining the lock.
