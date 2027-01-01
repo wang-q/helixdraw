@@ -2,6 +2,7 @@
 
 ## Unreleased - ReleaseDate
 
+- Emit one circle contact at a line tangency, including at a segment endpoint.
 - Reject non-finite interval endpoints before sampling path decorations.
 - Return only the requested portion of a small closed path when slicing it by
   distance.

@@ -316,7 +316,8 @@ pub fn rim_roundoff(center: P, r: f32) -> f64 {
 }
 
 /// Intersect in the line's orthonormal frame. Forming a quadratic
-/// discriminant instead loses the whole chord on long segments.
+/// discriminant instead loses the whole chord on long segments. A tangent
+/// emits one contact, including at an endpoint.
 pub fn circle_line(center: P, radius: f32, a: P, b: P, mut emit: impl FnMut(P)) -> f32 {
     let c = point(center);
     let d = sub(point(a), c);
@@ -353,6 +354,9 @@ pub fn circle_line(center: P, radius: f32, a: P, b: P, mut emit: impl FnMut(P)) 
                         (c[1] + normal * ux + offset * uy) as f32,
                     )
                 });
+                if half == 0. {
+                    break;
+                }
             }
         }
     }
@@ -590,7 +594,6 @@ mod tests {
         assert_eq!(circle_line(o, 2., a, a, |_| panic!()), 2.);
         hits.clear();
         let dist = circle_line(o, 2., P::new(-1., 2.), P::new(1., 2.), |p| hits.push(p));
-        hits.dedup();
         assert_eq!(dist, 2.);
         assert_eq!(hits, [P::new(0., 2.)]);
     }
