@@ -317,3 +317,56 @@ pub fn hobby(points: &[P], closed: bool) -> Result<Subpath, String> {
     }
     checked(Subpath::new(points[0], segs, closed))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_circle_is_independent_of_knot_order_and_translation() {
+        let a = P::new(14., -3.);
+        let b = P::new(9., 2.);
+        let c = P::new(6., -7.);
+        for [p, q, r] in [[a, b, c], [c, b, a], [b, c, a]] {
+            assert_eq!(circle_through(p, q, r).unwrap(), (P::new(9., -3.), 5.));
+        }
+        for x in [a, P::new(4., 7.), P::new(f32::NAN, 0.)] {
+            assert!(circle_through(a, b, x).is_err());
+        }
+    }
+
+    #[test]
+    fn collinear_knots_have_a_bezier_but_no_arc() {
+        let (a, b, c) = (P::new(0., 4.), P::new(3., 4.), P::new(12., 4.));
+        assert!(arc_through(a, b, c).is_err());
+        let path = bezier_through(a, b, c).unwrap();
+        let Seg::Curve { c1, c2, to } = path.segs[0] else {
+            panic!()
+        };
+        assert_eq!((c1, c2, to), (P::new(4., 4.), P::new(8., 4.), c));
+        assert!(bezier_through(a, a, c).is_err());
+        assert!(bezier_through(a, b, a).is_err());
+    }
+
+    #[test]
+    fn invalid_shapes_and_overflowing_controls_are_rejected() {
+        let o = P::new(0., 0.);
+        assert!(polygon(o, 2, 1., 0.).is_err());
+        assert!(polygon(o, 1_000_001, 1., 0.).is_err());
+        assert!(star(o, 4, 3., 3., 0.).is_err());
+        assert!(star(o, 4, 3., f32::NAN, 0.).is_err());
+        let p = Subpath::new(
+            o,
+            vec![Seg::Curve {
+                c1: P::new(f32::MAX, 0.),
+                c2: o,
+                to: o,
+            }],
+            false,
+        );
+        assert!(transform_path(&p, [2., 0., 0., 1., 0., 0.]).is_err());
+        assert!(merge_path(&[], true).is_err());
+        assert!(hobby(&[o, o], false).is_err());
+        assert!(hobby(&[o, P::new(2., 1.)], true).is_err());
+    }
+}
