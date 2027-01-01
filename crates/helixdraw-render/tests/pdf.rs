@@ -111,17 +111,18 @@ fn unicode_aliases_get_one_cid_and_one_actual_text_override() {
     };
     let a = [formula('x')];
     let b = [formula('𝑥')];
-    for (first, last) in [(&a, &b), (&b, &a)] {
+    // The last page selects the ToUnicode entry. The other page needs ActualText.
+    for (first, last, mapping, original) in [
+        (&a, &b, "<0001> <D835DC65>", "/ActualText (x)"),
+        (&b, &a, "<0001> <0078>", "/ActualText <FEFFD835DC65>"),
+    ] {
         let bytes = pdf::to_pdf_pages(&[page(first), page(last)]).unwrap();
         let out = String::from_utf8_lossy(&bytes);
         assert_eq!(out.matches("/ToUnicode").count(), 1);
         assert_eq!(out.matches("/ActualText").count(), 1);
         assert!(out.contains("1 beginbfchar"));
-        let plain_map = out.contains("<0001> <0078>");
-        let italic_map = out.contains("<0001> <D835DC65>");
-        assert_ne!(plain_map, italic_map);
-        assert_eq!(out.contains("/ActualText (x)"), italic_map);
-        assert_eq!(out.contains("/ActualText <FEFFD835DC65>"), plain_map);
+        assert!(out.contains(mapping));
+        assert!(out.contains(original));
     }
 }
 
