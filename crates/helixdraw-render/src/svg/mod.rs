@@ -1623,4 +1623,165 @@ mod tests {
             assert!(pass.contains(r#"stroke-linecap="square" stroke-linejoin="bevel""#));
         }
     }
+
+    const RED: Rgba = Rgba::rgb(1., 0., 0.);
+    const BLUE: Rgba = Rgba::with_alpha(0., 0., 1., 0.5);
+
+    #[test]
+    fn masks_rotate_in_drawing_space_and_cover_the_padded_ink() {
+        let bounds = Bounds {
+            min: P::new(-4., 2.),
+            max: P::new(12., 10.),
+        };
+        let fade = Fading::Side {
+            side: crate::ir::Side::East,
+            angle: 90.,
+        };
+        let (mask, gradient) = masked(fade, bounds, "m", "g");
+        assert!(gradient.contains(r#"x1="4" y1="-2" x2="4" y2="-10""#));
+        assert!(mask.contains(r#"fill="url(#g)""#));
+        assert_eq!(
+            mask.matches(r#"x="-12" y="-18" width="32" height="24""#)
+                .count(),
+            2
+        );
+        for (fade, expected) in [
+            (
+                Fading::Circle { solid: 0.5 },
+                vec![("0", "#ffffff"), ("0.5", "#ffffff"), ("1", "#000000")],
+            ),
+            (
+                Fading::Ring { solid: 0.5 },
+                vec![
+                    ("0", "#000000"),
+                    ("0.5", "#000000"),
+                    ("0.75", "#ffffff"),
+                    ("1", "#000000"),
+                ],
+            ),
+        ] {
+            let (_, ramp) = masked(fade, bounds, "m", "g");
+            assert!(ramp.contains("translate(4 -6) scale(8 4)"));
+            let stops = ramp
+                .split("<stop offset=\"")
+                .skip(1)
+                .map(|s| {
+                    let (at, c) = s.split_once("\" stop-color=\"").unwrap();
+                    (at, c.split_once('"').unwrap().0)
+                })
+                .collect::<Vec<_>>();
+            assert_eq!(stops, expected);
+        }
+    }
+
+    #[test]
+    fn gradient_references_stay_unique_when_the_fill_kind_changes() {
+        let mut defs = String::new();
+        let mut ids = std::collections::HashSet::new();
+        for (fill, kind, stops) in [
+            (
+                Paint::Radial {
+                    center: RED,
+                    edge: BLUE,
+                },
+                "radialGradient",
+                2,
+            ),
+            (
+                Paint::Shade {
+                    top: BLUE,
+                    bottom: RED,
+                    angle: 90.,
+                },
+                "linearGradient",
+                2,
+            ),
+            (Paint::Fade(BLUE), "radialGradient", 3),
+            (Paint::Ball(RED), "radialGradient", 5),
+            (
+                Paint::Shade {
+                    top: RED,
+                    bottom: BLUE,
+                    angle: 0.,
+                },
+                "linearGradient",
+                2,
+            ),
+        ] {
+            let previous = defs.len();
+            let attrs = paint(
+                &PaintPass {
+                    fill: Some(fill),
+                    fillrule: FillRule::NonZero,
+                    stroke: None,
+                },
+                &mut defs,
+            );
+            let id = attrs
+                .strip_prefix("fill=\"url(#")
+                .unwrap()
+                .strip_suffix(")\"")
+                .unwrap();
+            assert!(ids.insert(id.to_owned()));
+            let def = &defs[previous..];
+            assert!(def.starts_with(&format!("<{kind} id=\"{id}\" ")));
+            assert_eq!(def.matches("<stop ").count(), stops);
+            if let Paint::Shade { top, bottom, .. } = fill {
+                assert!(
+                    def.find(&top.hex()).unwrap() < def.find(&bottom.hex()).unwrap()
+                );
+            }
+            if matches!(fill, Paint::Fade(_)) {
+                assert_eq!(def.matches(r#"stop-opacity="0""#).count(), 1);
+                assert_eq!(def.matches("#0000ff80").count(), 3);
+            }
+        }
+    }
+
+    #[test]
+    fn pattern_tiles_keep_boundary_copies_and_use_their_own_backgrounds() {
+        let mut defs = String::new();
+        for (i, (tile, element, count)) in [
+            (Tile::Dots, "<circle ", 4),
+            (Tile::Stars, "<path ", 1),
+            (Tile::Bricks, "<path ", 4),
+            (Tile::LinesLightBlue, "<rect ", 4),
+            (Tile::DotsLightSteelBlue, "<circle ", 4),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let prev = defs.len();
+            let pass = PaintPass {
+                fill: Some(Paint::Pattern { tile, color: BLUE }),
+                fillrule: FillRule::NonZero,
+                stroke: None,
+            };
+            assert_eq!(paint(&pass, &mut defs), format!(r#"fill="url(#pat{i})""#));
+            let def = &defs[prev..];
+            assert!(def.starts_with(&format!(
+                r#"<pattern id="pat{i}" patternUnits="userSpaceOnUse""#
+            )));
+            assert_eq!(def.matches(element).count(), count);
+            if tile.backdrop().is_some() {
+                assert!(!def.contains("#0000ff80"));
+                let fills = def
+                    .split("fill=\"#")
+                    .skip(1)
+                    .map(|s| s.split_once('"').unwrap().0)
+                    .collect::<Vec<_>>();
+                assert_eq!(
+                    fills.len(),
+                    count + usize::from(tile == Tile::DotsLightSteelBlue)
+                );
+                assert!(
+                    fills
+                        .iter()
+                        .all(|rgb| rgb.len() == 8 && rgb.ends_with("80"))
+                );
+            } else {
+                assert_eq!(def.matches("#0000ff80").count(), count);
+            }
+        }
+    }
 }
