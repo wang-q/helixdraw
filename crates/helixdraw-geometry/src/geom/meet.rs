@@ -501,6 +501,53 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_shared_endpoint_is_isolated_but_a_shared_interval_is_not() {
+        let flat = [[0., 0.], [1., 0.], [2., 0.], [3., 0.]];
+        let mut hits = vec![];
+        line_curve(P::new(-1., 0.), P::new(0., 0.), flat, &mut |s, t, p| {
+            hits.push((s, t, p))
+        })
+        .unwrap();
+        assert_eq!(hits, [(1., 0., P::new(0., 0.))]);
+        let mut no_hit = |_, _, _| panic!("not isolated");
+        assert_eq!(
+            line_curve(P::new(1., 0.), P::new(2., 0.), flat, &mut no_hit),
+            Err(OVERLAP)
+        );
+        let mut back = flat;
+        back.reverse();
+        assert_eq!(curve_curve(flat, back, &mut no_hit), Err(OVERLAP));
+    }
+
+    #[test]
+    fn line_crossings_snap_only_within_the_endpoint_tolerance() {
+        let o = P::new(0., 0.);
+        let p = P::new(1., 0.);
+        let cut = |x| line_line(o, p, P::new(x, -1.), P::new(x, 1.));
+        assert_eq!(cut(1.000001), Some((1., 0.5, p)));
+        assert!(cut(1.001).is_none());
+        assert!(line_line(o, p, o, p).is_none());
+        let diagonal = Seg::Line {
+            a: o,
+            b: P::new(2., 2.),
+        };
+        let path = super::super::Path {
+            segs: vec![diagonal],
+            closed: true,
+        };
+        assert_eq!(
+            segments(&path),
+            [
+                diagonal,
+                Seg::Line {
+                    a: P::new(2., 2.),
+                    b: o
+                }
+            ]
+        );
+    }
+
+    #[test]
     fn parameters_follow_the_input_order() {
         let arch = Seg::Cubic {
             p0: P::new(0., 0.),
@@ -530,5 +577,66 @@ mod tests {
                 assert!(found);
             }
         }
+    }
+
+    #[test]
+    fn circle_intersections_snap_both_ends_but_never_extend_an_empty_line() {
+        let o = P::new(0., 0.);
+        let a = P::new(-2., 0.);
+        let b = P::new(2., 0.);
+        let mut hits = vec![];
+        assert_eq!(circle_line(o, 2., a, b, |p| hits.push(p)), 0.);
+        assert_eq!(hits, [a, b]);
+        assert_eq!(circle_line(o, 2., a, a, |_| panic!()), 2.);
+        hits.clear();
+        let dist = circle_line(o, 2., P::new(-1., 2.), P::new(1., 2.), |p| hits.push(p));
+        hits.dedup();
+        assert_eq!(dist, 2.);
+        assert_eq!(hits, [P::new(0., 2.)]);
+    }
+
+    #[test]
+    fn closing_a_curved_path_preserves_its_endpoints_and_does_not_enable_arc_crossings()
+    {
+        let arc = Seg::Arc {
+            center: P::new(0., 0.),
+            r: 2.,
+            from: 0.,
+            sweep: 90.,
+        };
+        let cubic = Seg::Cubic {
+            p0: P::new(0., 2.),
+            c1: P::new(0., 3.),
+            c2: P::new(3., 4.),
+            p3: P::new(4., 4.),
+        };
+        for segment in [cubic, arc] {
+            let closed = segments(&super::super::Path {
+                segs: vec![segment],
+                closed: true,
+            });
+            assert_eq!(closed.len(), 2);
+            let Seg::Line { a, b } = closed[1] else {
+                panic!()
+            };
+            assert_eq!(a, super::super::eval(&segment, 1.).0);
+            assert_eq!(b, super::super::eval(&segment, 0.).0);
+        }
+        assert!(
+            crossings(arc, cubic, |_, _, _| panic!())
+                .unwrap_err()
+                .contains("arc")
+        );
+        let diagonal = Seg::Line {
+            a: P::new(-1., -1.),
+            b: P::new(1., 1.),
+        };
+        let cross = Seg::Line {
+            a: P::new(-1., 1.),
+            b: P::new(1., -1.),
+        };
+        let mut hits = vec![];
+        crossings(diagonal, cross, |t, u, p| hits.push((t, u, p))).unwrap();
+        assert_eq!(hits, [(0.5, 0.5, P::new(0., 0.))]);
     }
 }

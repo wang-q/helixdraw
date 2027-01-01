@@ -1,7 +1,7 @@
 //! Construct, decorate and measure paths through the public geometry API.
 use helixdraw_geometry::{
     Bounds, P, Seg, Subpath,
-    geom::{self},
+    geom::{self, meet},
 };
 
 #[test]
@@ -69,4 +69,21 @@ fn project_a_star_and_its_frame_onto_a_page() {
     )
     .unwrap();
     assert_eq!(paths.segs, [Seg::Line(plane.start)]);
+}
+
+#[test]
+fn a_circle_cuts_a_long_diameter_and_a_cubic_in_travel_order() {
+    let o = P::new(0., 0.);
+    let mut hits = vec![];
+    assert_eq!(
+        meet::circle_line(o, 1., P::new(-1e8, 0.), P::new(1e8, 0.), |p| hits.push(p)),
+        0.
+    );
+    assert_eq!(hits, [P::new(-1., 0.), P::new(1., 0.)]);
+    hits.clear();
+    let d = meet::circle_cubic(o, 5., [9., 3., -3., -9.].map(|x| P::new(x, 4.)), |p| {
+        hits.push(p)
+    });
+    assert!((d - 4.).abs() < 1e-5);
+    assert_eq!(hits, [P::new(3., 4.), P::new(-3., 4.)]);
 }
