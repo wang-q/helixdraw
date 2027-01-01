@@ -77,9 +77,13 @@ Enable the `png` feature on `helixdraw` or `helixdraw-render` for
 Use `svg::to_svg_with_options` and `svg::to_html_with_options` to handle
 invalid XML text or unsupported output options as errors.
 
-[Drawing guide (中文)](docs/DRAWING.md) · [Typesetting (中文)](docs/TYPESETTING.md) ·
-[SVG, HTML and PDF (中文)](docs/OUTPUT.md) · [Raster and terminal (中文)](docs/RASTER.md) ·
-[Architecture (中文)](docs/ARCHITECTURE.md) · [Maintenance (中文)](docs/MAINTENANCE.md)
+## Documentation
+
+The [user guide (中文)](docs/README.md) links to runnable examples for
+[paths and framing](docs/DRAWING.md), [text and math](docs/TYPESETTING.md),
+[vector output](docs/OUTPUT.md) and [raster layers](docs/RASTER.md).
+See [architecture](docs/ARCHITECTURE.md) for the data flow and
+[maintenance](docs/MAINTENANCE.md) for local checks and packaging.
 
 ## License
 

@@ -2,6 +2,7 @@
 
 ## Unreleased - ReleaseDate
 
+- Index the drawing guides by task and link each component to a standalone example.
 - Run the test suites on the minimum Rust toolchain. Check default and
   raster-enabled builds on WebAssembly and validate archives independently.
 - Run the README and guide examples in independent Cargo projects that
