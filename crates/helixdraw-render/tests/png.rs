@@ -6,7 +6,7 @@ use helixdraw_render::{
         Arrow, Bounds, Cap, Dash, Drawing, Fading, FillRule, Item, Join, P, Paint, Rgba,
         Seg, Side, Style, Subpath, Tile, Tip, TipFill, TipKind, font::Font,
     },
-    png::{self},
+    png::{self, Layer, Raster},
 };
 use tiny_skia::Pixmap;
 
@@ -37,6 +37,9 @@ fn rect(bounds: Bounds, fill: Paint) -> Item {
 }
 fn image(items: &[Item]) -> Pixmap {
     Pixmap::decode_png(&png::to_png(page(items), 1).unwrap()).unwrap()
+}
+fn layers(input: &[Layer<'_>]) -> Pixmap {
+    Pixmap::decode_png(&png::render(page(&[]), 1, input).unwrap()).unwrap()
 }
 
 #[test]
@@ -113,6 +116,63 @@ fn transparent_tiles_and_opaque_backdrops_remain_distinct() {
             );
         }
     }
+}
+
+#[test]
+fn group_opacity_is_applied_once_even_where_the_children_overlap() {
+    let red = rect(PAGE, Paint::Solid(RED));
+    let blue = rect(
+        Bounds {
+            min: P::new(10., 0.),
+            max: PAGE.max,
+        },
+        Paint::Solid(BLUE),
+    );
+    let children = [red, blue];
+    let a = image(&[Item::Opacity {
+        items: children.to_vec(),
+        opacity: 0.5,
+        excluded: vec![],
+    }]);
+    let b = layers(&[Layer::Group {
+        opacity: 0.5,
+        layers: &[Layer::Items(&children)],
+    }]);
+    assert_eq!(a.data(), b.data());
+    let left = a.pixel(5, 15).unwrap();
+    let right = a.pixel(20, 10).unwrap();
+    assert!((127..=128).contains(&left.alpha()));
+    assert_eq!(left.red(), left.alpha());
+    assert_eq!(right.blue(), left.alpha());
+    assert_eq!(right.red(), 0);
+}
+
+#[test]
+fn reusable_images_retain_top_first_rows_and_clip_after_reflection() {
+    let rgba = [255, 0, 0, 255, 0, 0, 255, 255, 0, 255, 0, 255, 0, 0, 0, 0];
+    let a = layers(&[Layer::Raster {
+        bounds: PAGE,
+        width: 2,
+        height: 2,
+        rgba: &rgba,
+    }]);
+    assert_eq!(a.pixel(4, 4).unwrap().red(), 255);
+    assert_eq!(a.pixel(4, 35).unwrap().green(), 255);
+    let clip = Bounds {
+        min: PAGE.min,
+        max: P::new(20., 40.),
+    };
+    let raster = Raster::from_rgba(PAGE, 2, 2, &rgba)
+        .unwrap()
+        .place(0., true, false, Some(clip))
+        .unwrap();
+    let b = layers(&[Layer::Image(&raster)]);
+    assert_eq!(b.pixel(4, 4).unwrap().blue(), 255);
+    assert_eq!(b.pixel(4, 35).unwrap().alpha(), 0);
+    assert_eq!(b.pixel(35, 4).unwrap().alpha(), 0);
+    let c = layers(&[Layer::Image(&raster.interpolate(true))]);
+    let blend = c.pixel(19, 10).unwrap();
+    assert!(blend.red() > 80 && blend.blue() > 80);
 }
 
 #[test]

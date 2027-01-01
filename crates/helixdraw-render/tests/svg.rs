@@ -201,3 +201,41 @@ fn a_fallible_export_rejects_nonfinite_coordinates_and_paint_geometry() {
         .is_err()
     );
 }
+
+#[cfg(feature = "png")]
+#[test]
+fn print_images_keep_their_layer_order_sampling_and_clip() {
+    use helixdraw_render::png::Raster;
+    let area = Bounds {
+        min: P::new(0., 0.),
+        max: P::new(5., 10.),
+    };
+    let raster = || Raster::from_rgba(area, 1, 1, &[255, 0, 0, 255]).unwrap();
+    let a = raster().place(0., false, true, Some(area)).unwrap();
+    let b = raster().interpolate(true);
+    let items = [label("x", Face::Ui, Cut::Plain)];
+    let fig = page(&items);
+    let out = svg::to_print_svg_with_subsets(fig, &[(1, &b), (0, &a)]).unwrap();
+    let text = out.find("<text ").unwrap();
+    assert!(out[..text].contains(r#"image-rendering="pixelated""#));
+    assert!(out[text..].contains(r#"image-rendering="auto""#));
+    assert!(out.contains("clip-path=\"url(#raster1)\""));
+    assert_eq!(out.matches("data:image/png;base64,").count(), 2);
+    assert!(out.lines().next().unwrap().contains("mm\""));
+    assert!(
+        svg::to_print_svg(fig, &[(2, &a)])
+            .unwrap_err()
+            .contains("index")
+    );
+    assert!(
+        svg::to_print_svg(
+            Drawing {
+                bounds: Bounds::ORIGIN,
+                ..fig
+            },
+            &[]
+        )
+        .unwrap_err()
+        .contains("bounds")
+    );
+}

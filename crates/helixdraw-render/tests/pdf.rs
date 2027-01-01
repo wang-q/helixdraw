@@ -195,3 +195,36 @@ fn invalid_pages_and_pens_do_not_produce_partial_documents() {
             .contains("non-finite")
     );
 }
+
+#[cfg(feature = "png")]
+#[test]
+fn only_translucent_images_get_an_alpha_plane() {
+    use helixdraw_render::png::Raster;
+    let fig = page(&[]);
+    let opaque = Raster::from_rgba(fig.bounds, 1, 1, &[255, 0, 0, 255]).unwrap();
+    let alpha = Raster::from_rgba(fig.bounds, 16, 16, &[0, 255, 0, 128].repeat(256))
+        .unwrap()
+        .interpolate(true)
+        .place(90., true, false, Some(fig.bounds))
+        .unwrap();
+    let bytes = pdf::to_pdf_with_rasters_and_metadata(
+        fig,
+        &[(0, &opaque), (0, &alpha)],
+        Default::default(),
+        Some("Layers"),
+    )
+    .unwrap();
+    let s = String::from_utf8_lossy(&bytes);
+    assert_eq!(s.matches("/Subtype /Image").count(), 3);
+    assert_eq!(s.matches("/ColorSpace /DeviceGray").count(), 1);
+    let masks = s.lines().filter(|line| {
+        line.trim_start().starts_with("/SMask ") && line.ends_with(" 0 R")
+    });
+    assert_eq!(masks.count(), 1);
+    assert!(s.contains("/Interpolate true") && s.contains("/Filter /FlateDecode"));
+    assert!(
+        pdf::to_pdf_with_rasters(fig, &[(1, &opaque)])
+            .unwrap_err()
+            .contains("index")
+    );
+}

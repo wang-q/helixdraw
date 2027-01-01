@@ -274,3 +274,75 @@ impl Raster {
         Ok(self)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn area() -> Bounds {
+        Bounds {
+            min: P::new(2., 4.),
+            max: P::new(6., 6.),
+        }
+    }
+
+    #[test]
+    fn rgba_is_premultiplied_once_and_truncated_rows_are_rejected() {
+        let r = Raster::from_rgba(area(), 2, 1, &[255, 0, 0, 128, 255, 255, 255, 0])
+            .unwrap();
+        assert_eq!(r.pixels.data(), [128, 0, 0, 128, 0, 0, 0, 0]);
+        assert!(Raster::from_rgba(area(), 2, 1, &[255; 7]).is_err());
+        assert!(Raster::from_rgba(area(), u32::MAX, u32::MAX, &[]).is_err());
+        assert!(Raster::from_rgba(Bounds::ORIGIN, 1, 1, &[0; 4]).is_err());
+    }
+
+    #[test]
+    fn rotation_and_reflection_leave_the_image_center_fixed() {
+        let image = || Raster::from_rgba(area(), 1, 1, &[255; 4]).unwrap();
+        for (x, y) in [(true, false), (false, true), (true, true), (false, false)] {
+            let r = image().place(90., x, y, Some(area())).unwrap();
+            let [a, b, c, d, e, f] = r.matrix;
+            assert!((4. * a + 5. * c + e - 4.).abs() < 1e-5);
+            assert!((4. * b + 5. * d + f - 5.).abs() < 1e-5);
+            assert_eq!(b.is_sign_negative(), x);
+            assert_eq!(c.is_sign_positive(), y);
+        }
+        assert!(image().place(f32::NAN, false, false, None).is_err());
+        assert!(
+            image()
+                .place(0., false, false, Some(Bounds::ORIGIN))
+                .is_err()
+        );
+    }
+
+    #[test]
+    fn invalid_layers_report_their_own_errors() {
+        let layer_error = |layer| {
+            rasterize(Font::builtin(), area(), 1, &[layer])
+                .err()
+                .unwrap()
+        };
+        assert!(
+            layer_error(Layer::Group {
+                opacity: 1.1,
+                layers: &[]
+            })
+            .contains("opacity")
+        );
+        for (radius, p) in [(0., P::new(0., 0.)), (1., P::new(f32::NAN, 1.))] {
+            let centers = [p];
+            let layer = Layer::Points {
+                centers: &centers,
+                radius,
+                color: Rgba::rgb(0., 0., 0.),
+                clip: None,
+            };
+            assert!(
+                rasterize(Font::builtin(), area(), 1, &[layer])
+                    .err()
+                    .unwrap()
+                    .contains("radius or position")
+            );
+        }
+    }
+}
