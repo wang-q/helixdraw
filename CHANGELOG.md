@@ -2,6 +2,8 @@
 
 ## Unreleased - ReleaseDate
 
+- Validate the manual on pushes and pull requests. Keep Pages deployment
+  permissions in a separate job for the upstream main branch.
 - Build a local manual with linked API pages, checked section links and
   the SVG produced by the disk example.
 - Index the drawing guides by task and link each component to a standalone example.

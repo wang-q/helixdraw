@@ -29,10 +29,13 @@ RUSTDOCFLAGS="-D warnings" cargo doc --locked --workspace --all-features --no-de
 | 任务 | 检查范围 |
 | --- | --- |
 | Full suite | Linux、macOS、Windows 分别跑全特性测试，各自报告结果 |
-| Source and default features | 检查格式、维护工具、跨包依赖和默认特性测试，用两组特性运行 Clippy 和 rustdoc |
+| Source and default features | 检查格式、维护工具、跨包依赖和默认特性测试，用两组特性运行 Clippy，生成默认特性的 API 文档 |
 | Minimum Rust version | 从工作区清单读取最低 Rust 版本，实跑默认和全特性测试 |
 | WebAssembly | 用两组特性编译 `wasm32-unknown-unknown`，不执行浏览器测试 |
 | Archives and external consumers | 检查[五份归档](#归档与版本)，运行解包测试和独立调用项目 |
+
+[Pages 工作流](../.github/workflows/pages.yml)单独验证文档示例，生成[手册和全特性 API](#本地浏览手册)。
+拉取请求和其他分支只运行构建。部署任务使用 `github-pages` 环境，只有该任务需要 `pages: write` 和 `id-token: write`。
 
 [Dependabot](../.github/dependabot.yml)每周分别汇总 Cargo 依赖和 GitHub Actions 的版本更新。
 工作流用完整提交号引用 Action，行尾注释标明版本。合并依赖更新前核对最低 Rust 版本和归档检查的结果。
@@ -141,6 +144,15 @@ python3 -m http.server 8000 --bind 127.0.0.1 --directory target/pages
 新增手册页面时在脚本的 `GUIDES` 中登记文件名和导航文字。
 脚本先检查源码链接的本地路径、站内小节和资源文件，再用新站点替换 `target/pages/`。
 构建失败时检查报错中的来源页和目标，尤其是改名的小节标题。外部网站的可访问性不在检查范围内。
+
+### GitHub Pages
+
+首次启用时，在 `wang-q/helixdraw` 的 Settings → Pages 中将 Source 选为 GitHub Actions，
+再到 Actions → Pages，选 `main` 手动运行一次。站点启用后，推送到 `main` 会自动更新。
+其他仓库和分支不执行部署任务。站点地址见部署任务的环境链接。
+
+构建与部署使用同一份站点归档。部署失败时，如果归档仍在，可以只重跑失败的任务。
+归档过期后重跑整个工作流。文档部署不会上传 Rust 包。
 
 ## 归档与版本
 

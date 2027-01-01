@@ -40,13 +40,10 @@ jobs:
       - run: cargo clippy --locked --workspace --all-targets -- -D warnings
       - run: cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
       - run: cargo test --locked --workspace
-      - name: Check API documentation with and without raster output
+      - name: Check the default API without raster output
         env:
           RUSTDOCFLAGS: -D warnings
-        run: |
-          cargo doc --locked --workspace --no-deps
-          cargo doc --locked --workspace --all-features --no-deps
-      - run: cargo run --locked --example area > target/area.svg
+        run: cargo doc --locked --workspace --no-deps
 
   msrv:
     name: Minimum Rust version
