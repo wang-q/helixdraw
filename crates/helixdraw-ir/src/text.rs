@@ -86,3 +86,53 @@ impl TextPlacement<'_> {
         })
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    use crate::{Anchor, Rgba, font::Cut};
+
+    fn label(text: &str) -> Item {
+        Item::Text {
+            pos: P::new(14., -2.),
+            anchor: Anchor::East,
+            text: text.into(),
+            size: 10.,
+            color: Rgba::rgb(0., 0., 0.),
+            face: Face::Mono,
+            cut: Cut::Plain,
+            rotate: 0.,
+            text_length: Some(12.),
+        }
+    }
+
+    #[test]
+    fn fitting_counts_characters_and_allows_negative_tracking() {
+        let item = label("Aβ中");
+        let placement = item.text_placement(Font::builtin()).unwrap();
+        assert_eq!(placement.origin, P::new(2., -2.));
+        let step = 10. * Face::MONO_ADVANCE;
+        assert!(placement.gap.unwrap() < 0.);
+        let glyphs = placement.positions().collect::<Vec<_>>();
+        assert_eq!(glyphs.len(), 3);
+        assert_eq!(glyphs[1].0, 'β');
+        assert!((glyphs[2].1.x + step - 14.).abs() < 1e-5);
+    }
+
+    #[test]
+    fn without_an_inter_character_gap_the_natural_advance_wins() {
+        for (s, n) in [("", 0), ("🦀", 1)] {
+            let item = label(s);
+            let placement = item.text_placement(Font::builtin()).unwrap();
+            assert_eq!(placement.gap, None);
+            assert_eq!(placement.positions().count(), n);
+            assert_eq!(placement.width, n as f32 * 10. * Face::MONO_ADVANCE);
+        }
+        assert!(
+            Item::path(P::new(0., 0.), vec![], false, Default::default())
+                .text_placement(Font::builtin())
+                .is_none()
+        );
+    }
+}

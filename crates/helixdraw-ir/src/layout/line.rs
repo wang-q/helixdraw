@@ -165,3 +165,37 @@ pub fn map_row_points(item: &mut Item, f: impl Fn(P) -> P) {
         _ => unreachable!("unexpected item in a measured row"),
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn cjk_punctuation_and_hyphens_override_soft_break_opportunities() {
+        for (l, r, space, expected) in [
+            ('中', 'A', false, true),
+            ('A', '中', false, true),
+            ('（', '中', true, false),
+            ('中', '。', true, false),
+            ('A', '%', true, false),
+            ('-', '-', false, false),
+            ('-', 'A', false, true),
+            ('a', 'b', false, false),
+        ] {
+            assert_eq!(break_at(Some(l), Some(r), space), expected, "{l}{r}");
+        }
+        assert!(break_at(None, None, true));
+    }
+
+    #[test]
+    fn whitespace_advances_without_adding_visible_items_or_extents() {
+        let font = Font::builtin();
+        let mut row = MeasuredRow::default();
+        let run = MeasuredRun::new("  ", Face::Mono, Cut::Plain, 10., font);
+        row.push_run(&run, P::new(1., 2.), Rgba::rgb(0., 0., 0.), font, true);
+        assert!(run.advance > 0.);
+        assert_eq!((run.words, run.lead, run.width), ("", run.advance, 0.));
+        assert!(row.items.is_empty());
+        assert_eq!(row.extents.up + row.extents.down, 0.);
+    }
+}

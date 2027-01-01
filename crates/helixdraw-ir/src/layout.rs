@@ -133,3 +133,25 @@ impl Measure {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_manual_advance_flushes_both_character_and_font_counters() {
+        let font = Font::builtin();
+        let mut width = LineWidth::new(font, 10.);
+        width.text(Face::Mono, Cut::Plain, "中");
+        width.advance(-1.);
+        width.text(Face::Mono, Cut::Plain, "AB");
+        width.text(Face::Ui, Cut::Bold, "i");
+        width.advance(4.);
+        let expected = 3. * Face::MONO_ADVANCE * 10.
+            + 3.
+            + Face::Ui.width(font, Cut::Bold, "i", 10.);
+        assert!((width.width() - expected).abs() < 1e-5);
+        width.text(Face::Ui, Cut::Bold, "");
+        assert!((width.width() - expected).abs() < 1e-5);
+    }
+}

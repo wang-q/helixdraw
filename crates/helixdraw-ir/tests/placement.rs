@@ -1,7 +1,10 @@
 //! Build and move a batch or a row through the public IR interface.
 use helixdraw_ir::{
-    Item, MarkerKind, MarkerOutline, MarkerRaster, Markers, OutlineCommand, P, Rgba,
-    Seg, Style, geometry_is_finite,
+    Anchor, Item, MarkerKind, MarkerOutline, MarkerRaster, Markers, MathBox, MathDraw,
+    MathLayout, MathStyle, OutlineCommand, P, Rgba, Seg, Style,
+    font::{Cut, Face, Font},
+    geometry_is_finite,
+    layout::{Measure, MeasuredRow, MeasuredRun, map_row_points},
 };
 
 const INK: Rgba = Rgba::rgb(0.1, 0.2, 0.3);
@@ -70,4 +73,64 @@ fn translation_moves_the_shared_outline_extremes_but_keeps_source_and_order() {
     let empty = Markers::new(vec![], outline(), None);
     assert!(empty.extremes().is_none());
     assert_eq!(empty.paths().len(), 0);
+}
+
+#[test]
+fn a_trimmed_text_run_and_formula_share_one_translated_baseline() {
+    let font = Font::builtin();
+    let run = MeasuredRun::new("  AB ", Face::Mono, Cut::Plain, 10., font);
+    let mut row = MeasuredRow::default();
+    row.push_run(&run, P::new(2., 5.), INK, font, true);
+    let metrics = MathBox {
+        width: 16.,
+        ascent: 14.,
+        descent: 4.,
+    };
+    row.push(
+        Item::Math {
+            pos: P::new(2. + run.advance, 5.),
+            anchor: Anchor::West,
+            rotate: 0.,
+            latex: "x".into(),
+            size: 16.,
+            color: INK,
+            style: MathStyle::Inline,
+            metrics,
+            parts: MathLayout {
+                width: 1.,
+                height: 0.875,
+                depth: 0.25,
+                baseline: 0.875,
+                axis: 0.25,
+                items: vec![MathDraw::Glyph {
+                    x: 0.,
+                    y: 0.875,
+                    scale: 1.,
+                    font: helixdraw_ir::math_font::FontId::MathItalic,
+                    char_code: 'x' as u32,
+                    color: INK,
+                }],
+            },
+        },
+        Measure::formula(metrics),
+    );
+    assert_eq!((row.extents.up, row.extents.down), (14., 4.));
+    for (item, _) in &mut row.items {
+        map_row_points(item, |p| p.shifted(4., -3.));
+    }
+    let text = row.items[0].0.text_placement(font).unwrap();
+    let Item::Math {
+        pos,
+        anchor,
+        metrics,
+        ..
+    } = row.items[1].0
+    else {
+        panic!("missing formula")
+    };
+    let formula = metrics.place(pos, anchor);
+    assert_eq!(text.origin, P::new(18., 2.));
+    assert_eq!(text.gap, Some(0.));
+    assert_eq!(formula.origin, P::new(36., 2.));
+    assert_eq!(formula.bounds.min.x - text.bounds.max.x, 6.);
 }
