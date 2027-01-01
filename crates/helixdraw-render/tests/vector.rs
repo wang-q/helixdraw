@@ -762,3 +762,54 @@ fn clip_window_is_defined_once_for_all_its_children() {
         .0;
     assert!(group.contains("stroke-width=\"2\"") && group.contains("<circle "));
 }
+
+#[test]
+fn fading_a_visible_tip_without_a_shaft_keeps_both_paint_passes() {
+    let mut style = Style {
+        arrow: Arrow::End,
+        fading: Some(Fading::Side {
+            side: Side::South,
+            angle: 0.,
+        }),
+        ..Style::default()
+    };
+    style.heads.end[0] = Tip {
+        kind: TipKind::Stealth,
+        length: 12.,
+        width: 9.,
+        inset: 3.,
+        line: 1.,
+        ink: Some(RED),
+        ..Tip::head(1.)
+    };
+    style.heads.nend = 1;
+    // Center the arrow on the page so the two raster halves meet on its axis.
+    let items = [Item::Line {
+        pts: vec![P::new(0., 27.5), P::new(60., 27.5)],
+        closed: false,
+        style,
+    }];
+    let (s, p) = export(&items);
+    let (_, masked) = s.split_once(r#"<g mask="url(#mask0)">"#).unwrap();
+    let (body, rest) = masked.split_once("</g>").unwrap();
+    assert_eq!(body.matches("<path ").count(), 2, "{s}");
+    assert!(!rest.contains("<path "));
+    assert!(p.contains("/SMask"));
+
+    #[cfg(feature = "png")]
+    {
+        let png = helixdraw_render::png::to_png(page(&items), 4).unwrap();
+        let pixels = tiny_skia::Pixmap::decode_png(&png).unwrap();
+        let mut halves = [0u64; 2];
+        for y in 0..pixels.height() {
+            for x in 0..pixels.width() {
+                let alpha = pixels.pixel(x, y).unwrap().alpha();
+                if x < 40 * 4 {
+                    assert_eq!(alpha, 0, "shaft at {x}, {y}");
+                }
+                halves[usize::from(y >= pixels.height() / 2)] += u64::from(alpha);
+            }
+        }
+        assert!(halves[0] > halves[1] && halves[1] > 0, "{halves:?}");
+    }
+}
