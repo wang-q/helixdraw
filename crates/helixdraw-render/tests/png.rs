@@ -3,8 +3,8 @@
 
 use helixdraw_render::{
     ir::{
-        Arrow, Bounds, Cap, Dash, Drawing, FillRule, Item, Join, P, Paint, Rgba, Seg,
-        Style, Subpath, Tip, TipFill, TipKind, font::Font,
+        Arrow, Bounds, Cap, Dash, Drawing, Fading, FillRule, Item, Join, P, Paint, Rgba,
+        Seg, Side, Style, Subpath, Tile, Tip, TipFill, TipKind, font::Font,
     },
     png::{self},
 };
@@ -37,6 +37,82 @@ fn rect(bounds: Bounds, fill: Paint) -> Item {
 }
 fn image(items: &[Item]) -> Pixmap {
     Pixmap::decode_png(&png::to_png(page(items), 1).unwrap()).unwrap()
+}
+
+#[test]
+fn a_mask_fades_to_the_named_edge_after_clipping() {
+    let mut paint = rect(PAGE, Paint::Solid(RED));
+    paint.style_mut().unwrap().fading = Some(Fading::Side {
+        side: Side::East,
+        angle: 0.,
+    });
+    let region = rect(
+        Bounds {
+            min: P::new(0., 5.),
+            max: P::new(40., 35.),
+        },
+        Paint::Solid(BLUE),
+    );
+    let pix = image(&[Item::Clip {
+        region: Box::new(region),
+        items: vec![paint],
+    }]);
+    let alpha = |x, y| pix.pixel(x, y).unwrap().alpha();
+    assert!(alpha(1, 20) > 240 && alpha(38, 20) < 15);
+    assert_eq!(alpha(1, 2), 0);
+    assert_eq!(alpha(1, 38), 0);
+}
+
+#[test]
+fn gradient_focus_and_alpha_survive_the_y_flip() {
+    let render = |p| image(&[rect(PAGE, p)]);
+    let linear = render(Paint::Shade {
+        top: RED,
+        bottom: BLUE,
+        angle: 0.,
+    });
+    assert!(linear.pixel(20, 1).unwrap().red() > 235);
+    assert!(linear.pixel(20, 38).unwrap().blue() > 235);
+    let radial = render(Paint::Radial {
+        center: RED,
+        edge: BLUE,
+    });
+    assert!(radial.pixel(20, 20).unwrap().red() > 235);
+    assert_eq!(radial.pixel(1, 1).unwrap().blue(), 255);
+    let ball = render(Paint::Ball(BLUE));
+    assert!(ball.pixel(12, 12).unwrap().red() > ball.pixel(30, 30).unwrap().red());
+    let fade = render(Paint::Fade(RED));
+    assert_eq!(fade.pixel(20, 20).unwrap().alpha(), 255);
+    assert_eq!(fade.pixel(1, 1).unwrap().alpha(), 0);
+}
+
+#[test]
+fn transparent_tiles_and_opaque_backdrops_remain_distinct() {
+    for tile in [
+        Tile::Dots,
+        Tile::Stars,
+        Tile::Bricks,
+        Tile::LinesLightBlue,
+        Tile::DotsLightSteelBlue,
+    ] {
+        let pix = image(&[rect(PAGE, Paint::Pattern { tile, color: RED })]);
+        let pixels = pix.pixels();
+        assert!(pixels.iter().any(|p| *p != pixels[0]), "{tile:?}");
+        if tile.backdrop().is_some() {
+            assert!(
+                pixels
+                    .iter()
+                    .all(|p| p.alpha() > 240 && p.blue() >= p.red()),
+                "{tile:?}"
+            );
+        } else {
+            assert!(pixels.iter().any(|p| p.alpha() == 0), "{tile:?}");
+            assert!(
+                pixels.iter().any(|p| p.red() > 100 && p.blue() == 0),
+                "{tile:?}"
+            );
+        }
+    }
 }
 
 #[test]
@@ -108,4 +184,15 @@ fn dashes_and_outlined_arrowheads_keep_separate_pens() {
     assert_eq!(pix.pixel(4, 20).unwrap().red(), 255);
     assert_eq!(pix.pixel(9, 20).unwrap().alpha(), 0);
     assert!(pix.pixel(33, 15).unwrap().blue() > 180);
+}
+
+#[test]
+fn nonfinite_masks_fail_before_painting() {
+    let mut item = rect(PAGE, Paint::Solid(RED));
+    item.style_mut().unwrap().fading = Some(Fading::Circle { solid: f32::NAN });
+    assert!(
+        png::to_png(page(&[item]), 1)
+            .unwrap_err()
+            .contains("non-finite geometry")
+    );
 }

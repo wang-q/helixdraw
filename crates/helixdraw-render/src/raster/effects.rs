@@ -215,3 +215,80 @@ impl Canvas<'_> {
         Ok(())
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn mask(fade: Fading) -> sk::Pixmap {
+        let bounds = Bounds {
+            min: P::new(-10., 5.),
+            max: P::new(30., 25.),
+        };
+        let mut pixels = sk::Pixmap::new(80, 40).unwrap();
+        let mut c = Canvas {
+            pixels: &mut pixels,
+            transform: Transform::from_row(2., 0., 0., -2., 20., 50.),
+            mask: None,
+        };
+        let shape =
+            PathBuilder::from_rect(sk::Rect::from_xywh(-10., 5., 40., 20.).unwrap());
+        let style = Style {
+            fill: Some(Paint::Solid(Rgba::rgb(1., 0., 0.))),
+            ..Style::default()
+        };
+        c.faded(&shape, &style, fade, bounds, vec![]).unwrap();
+        pixels
+    }
+
+    #[test]
+    fn rotated_side_masks_follow_logical_axes_on_an_offset_canvas() {
+        for (side, angle, solid, clear) in [
+            (Side::East, 0., (0, 20), (79, 20)),
+            (Side::West, 0., (79, 20), (0, 20)),
+            (Side::East, 90., (40, 39), (40, 0)),
+            (Side::South, 0., (40, 0), (40, 39)),
+        ] {
+            let pixels = mask(Fading::Side { side, angle });
+            let alpha = |p: (u32, u32)| pixels.pixel(p.0, p.1).unwrap().alpha();
+            assert!(alpha(solid) > 250 && alpha(clear) < 5, "{side:?} {angle}");
+            let mid = pixels.pixel(40, 20).unwrap();
+            assert!((123..=132).contains(&mid.alpha()));
+            assert_eq!(mid.red(), mid.alpha());
+        }
+    }
+
+    #[test]
+    fn a_ring_has_a_clear_center_and_a_circle_has_a_solid_center() {
+        let disk = mask(Fading::Circle { solid: 0.5 });
+        let ring = mask(Fading::Ring { solid: 0.5 });
+        assert_eq!(disk.pixel(40, 20).unwrap().alpha(), 255);
+        assert_eq!(ring.pixel(40, 20).unwrap().alpha(), 0);
+        assert!(ring.pixel(69, 20).unwrap().alpha() > 235);
+        for p in [disk, ring] {
+            assert_eq!(p.pixel(1, 1).unwrap().alpha(), 0);
+            assert!(p.pixel(79, 20).unwrap().alpha() < 15);
+        }
+    }
+
+    #[test]
+    fn oversized_pattern_cells_are_rejected_before_allocating_the_tile() {
+        let mut pix = sk::Pixmap::new(1, 1).unwrap();
+        let mut c = Canvas {
+            pixels: &mut pix,
+            transform: Transform::from_scale(4096., 4096.),
+            mask: None,
+        };
+        let shape = PathBuilder::from_circle(0., 0., 1.).unwrap();
+        assert!(
+            c.pattern(
+                &shape,
+                sk::FillRule::Winding,
+                Tile::Stars,
+                Rgba::rgb(1., 0., 0.)
+            )
+            .unwrap_err()
+            .contains("cell too large")
+        );
+    }
+}
