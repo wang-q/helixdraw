@@ -345,4 +345,95 @@ mod tests {
             );
         }
     }
+
+    #[test]
+    fn raw_and_reusable_images_map_the_same_top_row_on_an_offset_canvas() {
+        let font = Font::builtin();
+        let b = area();
+        let rgba = [255, 0, 0, 255, 0, 0, 255, 255];
+        let raw = Layer::Raster {
+            bounds: b,
+            width: 1,
+            height: 2,
+            rgba: &rgba,
+        };
+        let original = Raster::from_rgba(b, 1, 2, &rgba).unwrap();
+        let direct = rasterize(font, b, 1, &[raw]).unwrap();
+        let copy = rasterize(font, b, 1, &[Layer::Image(&original)]).unwrap();
+        assert_eq!(direct.pixels.data(), copy.pixels.data());
+        assert_eq!(copy.pixels.pixel(1, 0).unwrap().red(), 255);
+        assert_eq!(copy.pixels.pixel(2, 1).unwrap().blue(), 255);
+        let clip = Bounds {
+            min: P::new(4., 4.),
+            max: b.max,
+        };
+        let flipped = original.place(0., false, true, Some(clip)).unwrap();
+        let result = rasterize(font, b, 1, &[Layer::Image(&flipped)]).unwrap();
+        assert_eq!(result.pixels.pixel(1, 0).unwrap().alpha(), 0);
+        assert_eq!(result.pixels.pixel(2, 0).unwrap().blue(), 255);
+        assert_eq!(result.pixels.pixel(2, 1).unwrap().red(), 255);
+    }
+
+    #[test]
+    fn interpolation_blends_only_the_samples_straddling_the_color_boundary() {
+        let rgba = [255, 0, 0, 255, 0, 0, 255, 255];
+        let draw = |smooth| {
+            let r = Raster::from_rgba(area(), 2, 1, &rgba)
+                .unwrap()
+                .interpolate(smooth);
+            rasterize(Font::builtin(), area(), 4, &[Layer::Image(&r)])
+                .unwrap()
+                .pixels
+        };
+        let nearest = draw(false);
+        let smooth = draw(true);
+        for (x, red) in [(7, 255), (8, 0)] {
+            assert_eq!(nearest.pixel(x, 3).unwrap().red(), red);
+            let mixed = smooth.pixel(x, 3).unwrap();
+            assert!(mixed.red() > 80 && mixed.blue() > 80);
+            assert_eq!(mixed.alpha(), 255);
+        }
+        assert_eq!(nearest.pixel(3, 3), smooth.pixel(3, 3));
+    }
+
+    #[test]
+    fn item_and_point_layers_are_clipped_before_group_opacity() {
+        let b = area();
+        let items = [Item::Rect {
+            min: b.min,
+            max: b.max,
+            radius: 0.,
+            style: Style {
+                fill: Some(Paint::Solid(Rgba::rgb(1., 0., 0.))),
+                ..Default::default()
+            },
+        }];
+        let centers = [P::new(4., 5.)];
+        let layers = [
+            Layer::Items(&items),
+            Layer::Points {
+                centers: &centers,
+                radius: 3.,
+                color: Rgba::rgb(0., 0., 1.),
+                clip: Some(Bounds {
+                    min: b.min,
+                    max: P::new(4., 6.),
+                }),
+            },
+        ];
+        let r = rasterize(
+            Font::builtin(),
+            b,
+            1,
+            &[Layer::Group {
+                layers: &layers,
+                opacity: 0.5,
+            }],
+        )
+        .unwrap();
+        for (x, red, blue) in [(0, 0, 128), (3, 128, 0)] {
+            let c = r.pixels.pixel(x, 1).unwrap();
+            assert_eq!((c.red(), c.blue(), c.alpha()), (red, blue, 128));
+        }
+    }
 }
