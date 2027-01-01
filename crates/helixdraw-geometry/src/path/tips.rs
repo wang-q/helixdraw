@@ -1605,4 +1605,99 @@ mod tests {
             (P::new(0., 0.), P::new(-4., 3.), P::new(-8., 0.))
         );
     }
+
+    #[test]
+    fn tip_reflections_precede_slant_and_rotation() {
+        let t = Tip {
+            length: 6.,
+            width: 4.,
+            slant: 0.5,
+            swap: true,
+            reversed: true,
+            mode: TipMode::Quick,
+            ..defaults(TipKind::Latex, FRAME)
+        };
+        let seat = Seat {
+            at: P::new(10., 20.),
+            dir: (0., 1.),
+            bend: 0.2,
+        };
+        let shape = placed(&t, seat, &Style::default());
+        assert_eq!(shape[0], Placed::Move(P::new(12., 25.)));
+        assert!(matches!(shape[1],Placed::Curve(_,_,p) if p==seat.at));
+        assert!(matches!(shape[2],Placed::Curve(_,_,p) if p==P::new(8.,27.)));
+    }
+
+    #[test]
+    fn bending_preserves_closed_shapes_and_splits_cubics() {
+        use TipKind::*;
+        let seat = Seat {
+            at: P::new(20., 30.),
+            dir: (1., 0.),
+            bend: 0.02,
+        };
+        for kind in [
+            To,
+            Stealth,
+            Latex,
+            Triangle,
+            Kite,
+            Bar,
+            Circle,
+            Bracket,
+            Hook,
+            Space,
+            Implies,
+            ClassicalRight,
+            CmRight,
+            ButtCap,
+            RoundCap,
+            TriangleCap,
+            FastRound,
+            FastTriangle,
+        ] {
+            for harpoon in [false, true] {
+                let tip = Tip {
+                    harpoon,
+                    mode: TipMode::Bend,
+                    ..defaults(kind, FRAME)
+                };
+                let shape = placed(&tip, seat, &Style::default());
+                assert_eq!(shape.is_empty(), kind == Space, "{kind:?}");
+                let mut start = None;
+                for c in &shape {
+                    let p = match *c {
+                        Placed::Move(p) => {
+                            start = Some(p);
+                            p
+                        }
+                        Placed::Line(p) => p,
+                        _ => panic!("unflattened {kind:?}: {c:?}"),
+                    };
+                    assert!(p.x.is_finite() && p.y.is_finite(), "{kind:?}");
+                }
+                if matches!(outline(&tip).last(), Some(Cmd::Close)) {
+                    assert_eq!(
+                        shape.last(),
+                        Some(&Placed::Line(start.unwrap())),
+                        "{kind:?}"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn signed_curvature_reaches_opposite_quarter_circles() {
+        for sign in [-1., 1.] {
+            let p = arc_point(
+                P::new(1., 2.),
+                (1., 0.),
+                sign / 10.,
+                5. * std::f32::consts::PI,
+            );
+            assert!((p.x - 11.).abs() < 1e-5);
+            assert!((p.y - (2. + sign * 10.)).abs() < 1e-5);
+        }
+    }
 }
