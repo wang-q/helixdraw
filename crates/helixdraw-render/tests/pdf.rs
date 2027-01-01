@@ -149,3 +149,49 @@ fn empty_labels_need_no_font_and_unpainted_dots_need_no_path() {
     assert_eq!(s.lines().filter(|l| l.ends_with(" c")).count(), 4);
     assert!(s.contains("/Alt (Point)"));
 }
+
+#[test]
+fn invalid_pages_and_pens_do_not_produce_partial_documents() {
+    assert!(pdf::to_pdf_pages(&[]).unwrap_err().contains("one PDF page"));
+    let empty = Drawing {
+        bounds: Bounds::ORIGIN,
+        ..page(&[])
+    };
+    assert!(
+        pdf::to_pdf_pages(&[page(&[]), empty])
+            .unwrap_err()
+            .contains("positive")
+    );
+    let bad = Item::Line {
+        pts: vec![P::new(0., 0.), P::new(5., 5.)],
+        closed: false,
+        style: Style {
+            stroke: Some(BLUE),
+            width: -2.,
+            ..Style::default()
+        },
+    };
+    assert!(
+        pdf::to_pdf(page(&[bad]))
+            .unwrap_err()
+            .contains("line width")
+    );
+    let clip = Item::Clip {
+        region: Box::new(label("x")),
+        items: vec![],
+    };
+    assert!(
+        pdf::to_pdf(page(&[clip]))
+            .unwrap_err()
+            .contains("clip region")
+    );
+    let mut text = label("x");
+    if let Item::Text { color, .. } = &mut text {
+        color.a = f32::NAN;
+    }
+    assert!(
+        pdf::to_pdf(page(&[text]))
+            .unwrap_err()
+            .contains("non-finite")
+    );
+}

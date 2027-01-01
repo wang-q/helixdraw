@@ -78,3 +78,68 @@ fn rgba_is_finite(color: Rgba) -> bool {
         .into_iter()
         .all(f32::is_finite)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    use crate::ir::{P, Tile};
+
+    #[test]
+    fn every_source_of_pigment_must_have_finite_components() {
+        let bad = Rgba::with_alpha(0., 0., 0., f32::NAN);
+        let ok = Rgba::rgb(1., 1., 1.);
+        for paint in [
+            Paint::Solid(bad),
+            Paint::Fade(bad),
+            Paint::Ball(bad),
+            Paint::Pattern {
+                tile: Tile::Dots,
+                color: bad,
+            },
+            Paint::Shade {
+                top: ok,
+                bottom: bad,
+                angle: 0.,
+            },
+            Paint::Radial {
+                center: bad,
+                edge: ok,
+            },
+        ] {
+            assert!(!paint_values_are_finite(&paint));
+        }
+        let mut style = Style::default();
+        style.heads.end[0] = crate::ir::Tip {
+            fill: TipFill::Colour(bad),
+            ..crate::ir::Tip::head(2.)
+        };
+        style.heads.nend = 1;
+        assert!(!style_values_are_finite(&style));
+    }
+
+    #[test]
+    fn nested_clips_validate_the_region_and_the_contents() {
+        let circle = |c| Item::Circle {
+            center: P::new(0., 0.),
+            r: 1.,
+            style: Style {
+                stroke: Some(c),
+                ..Style::default()
+            },
+        };
+        let ok = Rgba::rgb(0., 0., 0.);
+        let bad = Rgba::rgb(0., f32::INFINITY, 0.);
+        for (a, b) in [(ok, bad), (bad, ok)] {
+            let clip = Item::Clip {
+                region: Box::new(circle(a)),
+                items: vec![circle(b)],
+            };
+            assert!(!pdf_values_are_finite(&Item::Opacity {
+                items: vec![clip],
+                excluded: vec![],
+                opacity: 0.5
+            }));
+        }
+    }
+}

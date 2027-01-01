@@ -693,3 +693,36 @@ fn write_resources(
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn degenerate_mask_rectangles_get_a_nonzero_margin_only_on_flat_axes() {
+        let b = rect_of(P::new(0., 1.), P::new(0., 9.));
+        assert_eq!((b.x1, b.y1, b.x2, b.y2), (-0.005, 1., 0.005, 9.));
+        let b = rect_of(P::new(1., 0.), P::new(4., 0.));
+        assert_eq!((b.x1, b.y1, b.x2, b.y2), (1., -0.005, 4., 0.005));
+    }
+
+    #[test]
+    fn finite_color_channels_are_clamped_but_invalid_channels_are_errors() {
+        assert_eq!(components(Rgba::rgb(2., -1., 0.5)).unwrap(), (1., 0., 0.5));
+        assert!(components(Rgba::rgb(1., 0., f32::NAN)).is_err());
+    }
+
+    #[cfg(feature = "png")]
+    #[test]
+    fn compression_must_pay_for_the_filter_and_decompress_losslessly() {
+        use std::io::Read;
+        assert!(compressed_image(&[0; 16]).unwrap().is_none());
+        let input = [7; 2048];
+        let compressed = compressed_image(&input).unwrap().unwrap();
+        let mut out = Vec::new();
+        flate2::read::ZlibDecoder::new(&compressed[..])
+            .read_to_end(&mut out)
+            .unwrap();
+        assert_eq!(out, input);
+    }
+}
