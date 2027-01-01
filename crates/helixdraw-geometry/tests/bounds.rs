@@ -281,6 +281,11 @@ fn ordinary_east_anchored_labels_keep_the_advance_and_extend_for_descenders() {
         };
         item_bounds(&label, Font::builtin()).unwrap()
     };
+    assert!(!Font::builtin().measured('汉'));
+    let missing = bounds("汉", 14.);
+    assert_eq!(missing.min.x, 86.);
+    assert_eq!(missing.max.x, 100.);
+
     let name = bounds("Homo", 10.);
     let width = font::text_width("Homo", 10.);
     assert!((name.max.x - 100.).abs() < 1e-3);
@@ -293,4 +298,26 @@ fn ordinary_east_anchored_labels_keep_the_advance_and_extend_for_descenders() {
     // The built-in g reaches 249 units below the baseline in a 1000-unit em.
     assert!((descender.min.y - (50. - 20. * 0.249)).abs() < 1e-3);
     assert!(descender.min.y < cap.min.y);
+}
+
+#[test]
+fn bounds_distinguish_empty_input_the_pen_and_the_arrowhead() {
+    use helixdraw_geometry::bounds_of;
+    let font = Font::builtin();
+    assert!(bounds_of(&[], font).is_none());
+    let line = |arrow| Item::Line {
+        pts: vec![P::new(0., 0.), P::new(100., 0.)],
+        closed: false,
+        style: Style {
+            stroke: Some(Rgba::rgb(0., 0., 0.)),
+            width: 6.,
+            arrow,
+            ..Style::default()
+        },
+    };
+    let plain = bounds_of(&[line(Arrow::No)], font).unwrap();
+    let arrow = bounds_of(&[line(Arrow::End)], font).unwrap();
+    assert_eq!((plain.min.y, plain.max.y), (-3., 3.));
+    assert!(arrow.max.y > plain.max.y);
+    assert!(arrow.min.y < plain.min.y);
 }
