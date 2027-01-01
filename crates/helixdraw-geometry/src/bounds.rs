@@ -413,3 +413,20 @@ pub fn words_box(item: &Item, font: &Font) -> Option<Bounds> {
         _ => item.text_placement(font).map(|p| p.bounds),
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn asymmetric_ink_turns_around_its_baseline_pivot() {
+        let b = Bounds {
+            min: P::new(2., 1.),
+            max: P::new(8., 3.),
+        };
+        let r = turned_about(b, 90., P::new(1., 1.));
+        assert!((r.min.x + 1.).abs() < 1e-5 && (r.min.y - 2.).abs() < 1e-5);
+        assert!((r.max.x - 1.).abs() < 1e-5 && (r.max.y - 8.).abs() < 1e-5);
+        assert_eq!(turned(b, 0.), b);
+    }
+}

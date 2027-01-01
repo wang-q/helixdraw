@@ -172,3 +172,84 @@ impl Outline {
         Some(b)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_miter_limit_applies_to_the_outside_intersection() {
+        let o = P::new(3., 7.);
+        let mut pen = Outline::new(2., Some(1.4));
+        pen.corner(o, (1., 0.), (0., 1.));
+        assert!(pen.corners.is_none());
+        let mut pen = Outline::new(2., Some(1.5));
+        pen.corner(o, (1., 0.), (-1., 0.));
+        assert!(pen.corners.is_none());
+        pen.corner(o, (1., 0.), (0., 1.));
+        assert_eq!(pen.corners, Some(Bounds::point(P::new(5., 5.))));
+    }
+
+    #[test]
+    fn a_square_cap_projects_beyond_the_axis_padding_on_a_diagonal() {
+        let mut pen = Outline::new(5., None);
+        pen.square = true;
+        pen.segment(Seg::Line {
+            a: P::new(0., 0.),
+            b: P::new(3., 4.),
+        });
+        pen.end(false);
+        let b = pen.bounds().unwrap();
+        assert_eq!(b.min, P::new(-7., -7.));
+        assert_eq!(b.max, P::new(10., 11.));
+    }
+
+    #[test]
+    fn curved_endpoints_use_the_tangent_for_square_caps_and_dashed_padding() {
+        let mut pen = Outline::new(1., None);
+        pen.square = true;
+        let arc = |sweep| Seg::Arc {
+            center: P::new(0., 0.),
+            r: 4.,
+            from: 0.,
+            sweep,
+        };
+        pen.segment(arc(0.));
+        assert!(pen.first.is_none());
+        pen.segment(arc(-90.));
+        assert_eq!(pen.first.unwrap(), (P::new(4., 0.), (0., -1.)));
+        let (end, (dx, dy)) = pen.last.unwrap();
+        assert!(end.x.abs() < 1e-6 && (end.y + 4.).abs() < 1e-6);
+        assert!((dx + 1.).abs() < 1e-6 && dy.abs() < 1e-6);
+        pen.end(false);
+        assert!(pen.first.is_none() && pen.last.is_none());
+        pen.dashed = true;
+        assert_eq!(pen.pad(), std::f32::consts::SQRT_2);
+    }
+
+    #[test]
+    fn explicit_and_implicit_closing_edges_give_the_same_miter_bounds() {
+        let a = P::new(0., 0.);
+        let b = P::new(4., 0.);
+        let c = P::new(0., 4.);
+        let triangle = |explicit| {
+            let mut pen = Outline::new(1., Some(4.));
+            pen.segment(Seg::Cubic {
+                p0: a,
+                c1: a,
+                c2: a,
+                p3: a,
+            });
+            pen.segment(Seg::Line { a, b });
+            pen.segment(Seg::Line { a: b, b: c });
+            if explicit {
+                pen.segment(Seg::Line { a: c, b: a })
+            }
+            pen.end(true);
+            pen.bounds().unwrap()
+        };
+        let b = triangle(false);
+        assert_eq!(b, triangle(true));
+        assert!(b.max.x > 6. && b.max.y > 6.);
+    }
+}
