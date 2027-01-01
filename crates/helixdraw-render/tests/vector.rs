@@ -528,3 +528,99 @@ fn double_strokes_fill_once_and_never_emit_a_zero_width_core() {
         }
     }
 }
+
+fn angled_line(style: Style) -> Item {
+    Item::Line {
+        pts: vec![P::new(0., 0.), P::new(20., 30.), P::new(40., 0.)],
+        closed: false,
+        style: Style {
+            stroke: Some(RED),
+            ..style
+        },
+    }
+}
+
+#[test]
+fn svg_caps_and_joins_are_independent_and_only_miters_have_a_limit() {
+    let (default, _) = export(&[angled_line(Style::default())]);
+    assert!(default.contains(r#"stroke-miterlimit="10""#));
+    assert!(!default.contains("stroke-linejoin") && !default.contains("stroke-linecap"));
+    for (cap, cap_name) in [(Cap::Round, "round"), (Cap::Rect, "square")] {
+        for (join, join_name) in [
+            (Join::Round, "round"),
+            (Join::Bevel, "bevel"),
+            (Join::Miter, "miter"),
+        ] {
+            let (s, _) = export(&[angled_line(Style {
+                cap,
+                join,
+                miterlimit: 25.,
+                ..Style::default()
+            })]);
+            assert!(s.contains(&format!("stroke-linecap=\"{cap_name}\"")));
+            if join == Join::Miter {
+                assert!(s.contains(r#"stroke-miterlimit="25""#));
+                assert!(!s.contains("stroke-linejoin"));
+            } else {
+                assert!(s.contains(&format!("stroke-linejoin=\"{join_name}\"")));
+                assert!(!s.contains("stroke-miterlimit"));
+            }
+        }
+    }
+}
+
+#[test]
+fn the_even_odd_rule_requires_a_fill() {
+    for (fill, fillrule, show) in [
+        (Some(Paint::Solid(RED)), FillRule::EvenOdd, true),
+        (Some(Paint::Solid(RED)), FillRule::NonZero, false),
+        (None, FillRule::EvenOdd, false),
+    ] {
+        let (s, p) = export(&[angled_line(Style {
+            fill,
+            fillrule,
+            ..Style::default()
+        })]);
+        assert_eq!(s.contains("fill-rule="), show);
+        if show {
+            assert!(s.contains(r#"fill-rule="evenodd""#));
+        }
+        assert_eq!(p.lines().any(|line| line == "B*"), show);
+    }
+}
+
+#[test]
+fn a_nonzero_dash_offset_requires_a_pattern() {
+    let pattern = Dash::of(&[20., 10.]);
+    for (dash, phase) in [(pattern, 10.), (pattern, 0.), (None, 5.)] {
+        let has_dashes = dash.is_some();
+        let (s, _) = export(&[angled_line(Style {
+            dash,
+            dashphase: phase,
+            ..Style::default()
+        })]);
+        assert_eq!(s.contains(r#"stroke-dasharray="20 10""#), has_dashes);
+        if has_dashes && phase != 0. {
+            assert!(s.contains(r#"stroke-dashoffset="10""#));
+        } else {
+            assert!(!s.contains("stroke-dashoffset"));
+        }
+    }
+}
+
+#[test]
+fn arc_sweep_depends_on_the_sign_and_large_arc_on_the_magnitude() {
+    for (to, flags) in [(90., "0 0"), (-90., "0 1"), (270., "1 0"), (-270., "1 1")] {
+        let (s, _) = export(&[Item::Arc {
+            center: P::new(20., 20.),
+            r: 10.,
+            from: 0.,
+            to,
+            style: Style {
+                stroke: Some(RED),
+                ..Style::default()
+            },
+        }]);
+        assert!(s.contains(&format!("A 10 10 0 {flags} ")), "{s}");
+    }
+}
