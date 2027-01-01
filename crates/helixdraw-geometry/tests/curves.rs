@@ -90,3 +90,37 @@ fn rising_and_falling_quarters_join_at_a_level_peak() {
     );
     check(&parabola, |x| 3. - 5. * (x / 8.).powi(2), 1e-5);
 }
+
+#[test]
+fn vertical_waves_keep_their_middle_crests_after_making_room_for_arrows() {
+    let a = P::new(5., -8.);
+    let b = P::new(5., 40.);
+    let mut wave = geom::wave(a, b, 3., 8.).unwrap();
+    let snake = geom::snake(a, b, 8., 8., 3.);
+    let full = wave.clone();
+    geom::ease_wave_ends(&mut wave, 8., 8., 4.);
+    assert_eq!(&wave[..2], &[a, P::new(5., 0.)]);
+    assert_eq!(&wave[wave.len() - 2..], &[P::new(5., 36.), b]);
+    for points in [&full, &snake, &wave] {
+        assert!(points.windows(2).all(|w| w[0].y < w[1].y));
+        for (x, y) in [(2., 10.), (8., 14.), (2., 18.)] {
+            assert!(points.iter().any(|p| (p.x - x).abs() < 1e-4 && p.y == y));
+        }
+    }
+    let path = resolve(a, wave[1..].iter().copied().map(Seg::Line).collect(), false);
+    assert!(geom::length(&path) > 48.);
+    assert_eq!(geom::at(&path, 0.).unwrap().tangent, (0., 1.));
+    assert_eq!(geom::at(&path, 1.).unwrap().tangent, (0., 1.));
+    assert!(matches!(
+        geom::wave(a, b, 1., 0.0001),
+        Err(geom::NoWave::TooFine)
+    ));
+    assert!(matches!(
+        geom::wave(a, b, -1., 1.),
+        Err(geom::NoWave::NotAPositivePeriod)
+    ));
+    assert!(matches!(
+        geom::wave(a, b, 1., f32::NAN),
+        Err(geom::NoWave::NonFinite)
+    ));
+}
