@@ -208,14 +208,18 @@ Cargo 可能复用同一临时注册表先前解开的源码。把 `CARGO_TARGET
 它只含 `Hello` 用到的四个不同字母，供 SVG 和 PDF 测试覆盖另一种轮廓格式。
 字体的来源、改名步骤和许可保存在同一目录。它不参与正文或公式排版。
 
-重切正文子集用 [tools/make_font_subset.py](../tools/make_font_subset.py)，需要 Python 的 fontTools。
-`--list` 列出目标名、字重和来源，不下载也不写入字体。核对脚本中 Liberation Mono 和 Noto 的本机路径后，
+[字体脚本](../tools/make_font_subset.py)的 `--list` 只用 Python 标准库，列出目标名、字重和来源，不下载也不写入字体。
+重切时需要 fontTools。核对脚本中 Liberation Mono 和 Noto 的本机路径后，
 可按不带 `.ttf` 的文件名重切一份。Arimo 和 Tinos 的来源文件首次使用时缓存于 `out/fonts/`。
 
 ```sh
 python3 tools/make_font_subset.py --list
 python3 tools/make_font_subset.py HxsMono-ascii
 ```
+
+脚本先在临时目录生成选中的所有子集，检查 95 个可打印 ASCII 字符的字形映射和字宽记录。
+源文件缺失、缺字或生成失败时，原有子集保持不变。全部通过后逐个替换目标文件。
+重切后按[归档与版本](#归档与版本)核对随包文件。
 
 ## 提取历史
 

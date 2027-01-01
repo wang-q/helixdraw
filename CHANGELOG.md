@@ -2,6 +2,8 @@
 
 ## Unreleased - ReleaseDate
 
+- Preserve bundled fonts when subset generation fails. Listing the font
+  sources now works without fontTools.
 - Check public API documentation for both default and raster-enabled builds.
 - Document all resolved formula nodes, text changes and fragment spacing.
 - Describe geometry units, projection order, mark placement, arrow sizes and

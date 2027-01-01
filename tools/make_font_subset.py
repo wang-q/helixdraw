@@ -11,11 +11,9 @@ retain the established Hxs Mono family name for embedded documents.
 from __future__ import annotations
 
 import argparse
+import tempfile
 import urllib.request
 from pathlib import Path
-
-from fontTools import subset
-from fontTools.varLib.instancer import instantiateVariableFont
 
 ROOT = Path(__file__).resolve().parents[1]
 FONT_DIR = ROOT / "crates/helixdraw-ir/assets/fonts"
@@ -75,8 +73,17 @@ def fetch(url: str) -> Path:
     return cached
 
 
-def cut(name: str, source: Path | str, weight: int | None) -> int:
-    output = FONT_DIR / name
+def cut(output: Path, source: Path | str, weight: int | None) -> int:
+    try:
+        from fontTools import subset
+        from fontTools.varLib.instancer import instantiateVariableFont
+    except ModuleNotFoundError as error:
+        if error.name != "fontTools":
+            raise
+        print("Rebuilding subsets requires fontTools. Use --list to inspect the sources.")
+        return 1
+
+    name = output.name
     path = source if isinstance(source, Path) else fetch(source)
     if not path.exists():
         print(f"missing source font for {name}: {path}")
@@ -105,9 +112,6 @@ def cut(name: str, source: Path | str, weight: int | None) -> int:
                 renamed = record.toUnicode().replace("Liberation", "Hxs")
                 record.string = renamed.encode(record.getEncoding())
 
-    output.parent.mkdir(parents=True, exist_ok=True)
-    subset.save_font(font, str(output), options)
-
     cmap = font.getBestCmap() or {}
     hmtx = font["hmtx"]
     missing = [
@@ -115,10 +119,10 @@ def cut(name: str, source: Path | str, weight: int | None) -> int:
         for ch in ASCII
         if cmap.get(ord(ch)) is None or cmap[ord(ch)] not in hmtx.metrics
     ]
-    print(f"{output} ({output.stat().st_size:,} bytes, {len(ASCII)} characters)")
     if missing:
-        print(f"{len(missing)} characters have no glyph in the source font: {missing!r}")
+        print(f"{name}: {len(missing)} characters have no glyph in the source font: {missing!r}")
         return 1
+    subset.save_font(font, str(output), options)
     return 0
 
 
@@ -144,12 +148,18 @@ def main() -> int:
         print(f"no such cut: {', '.join(sorted(unknown))}")
         return 1
 
-    for name, source, weight in FACES:
-        if wanted and Path(name).stem not in wanted:
-            continue
-        code = cut(name, source, weight)
-        if code:
-            return code
+    # Validate every selected cut before replacing any bundled font.
+    selected = [face for face in FACES if not wanted or Path(face[0]).stem in wanted]
+    FONT_DIR.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=FONT_DIR) as temporary:
+        for name, source, weight in selected:
+            code = cut(Path(temporary) / name, source, weight)
+            if code:
+                return code
+        for name, _, _ in selected:
+            output = FONT_DIR / name
+            (Path(temporary) / name).replace(output)
+            print(f"{output} ({output.stat().st_size:,} bytes, {len(ASCII)} characters)")
     return 0
 
 
