@@ -704,4 +704,116 @@ mod tests {
         assert_eq!(fade.pixel(48, 16).unwrap().alpha(), 255);
         assert_eq!(fade.pixel(9, 5).unwrap().alpha(), 0);
     }
+
+    fn formula(items: Vec<MathDraw>) -> Item {
+        let parts = MathLayout {
+            items,
+            width: 4.,
+            height: 1.,
+            depth: 1.,
+            baseline: 1.,
+            axis: 0.25,
+        };
+        Item::Math {
+            pos: P::new(0., 16.),
+            anchor: Anchor::West,
+            rotate: 0.,
+            latex: String::new(),
+            size: 16.,
+            metrics: parts.metrics(16.),
+            parts,
+            color: RED,
+            style: MathStyle::Inline,
+        }
+    }
+
+    #[test]
+    fn raster_formula_rules_are_centered_while_rectangles_start_at_the_upper_edge() {
+        let line = |y, dashed| MathDraw::Line {
+            x: 0.,
+            y,
+            width: 3.,
+            thickness: 0.125,
+            color: BLUE,
+            dashed,
+        };
+        let items = [formula(vec![
+            line(0.5, false),
+            line(1., true),
+            MathDraw::Rect {
+                x: 0.,
+                y: 1.5,
+                width: 3.,
+                height: 0.125,
+                color: RED,
+            },
+        ])];
+        let pix = pixels(&items).unwrap();
+        let at = |x, y| pix.pixel(x, y).unwrap();
+        for x in [2, 9, 14] {
+            assert_eq!(at(x, 7).blue(), 255);
+            assert_eq!(at(x, 8).blue(), 255);
+            assert_eq!(at(x, 9).alpha(), 0);
+            assert_eq!(at(x, 15).blue(), if x == 9 { 0 } else { 255 });
+            assert_eq!(at(x, 23).alpha(), 0);
+            assert_eq!(at(x, 24).red(), 255);
+            assert_eq!(at(x, 25).red(), 255);
+        }
+    }
+
+    #[test]
+    fn mathematical_outlines_preserve_fill_state_and_local_curve_coordinates() {
+        use MathPath::*;
+        let contour = |x, fill| MathDraw::Path {
+            x,
+            y: 0.5,
+            fill,
+            color: BLUE,
+            commands: vec![
+                MoveTo { x: 0., y: 0. },
+                LineTo { x: 1., y: 0. },
+                QuadTo {
+                    x1: 1.5,
+                    y1: 0.5,
+                    x: 1.,
+                    y: 1.,
+                },
+                CubicTo {
+                    x1: 0.75,
+                    y1: 1.5,
+                    x2: 0.25,
+                    y2: 1.5,
+                    x: 0.,
+                    y: 1.,
+                },
+                Close,
+            ],
+        };
+        let pix =
+            pixels(&[formula(vec![contour(0.5, true), contour(2.5, false)])]).unwrap();
+        assert_eq!(pix.pixel(16, 16).unwrap().blue(), 255);
+        assert_eq!(pix.pixel(48, 16).unwrap().alpha(), 0);
+        for (x, y) in [(40, 16), (48, 8), (59, 16), (48, 29)] {
+            assert!(pix.pixel(x, y).unwrap().blue() > 0, "{x} {y}");
+        }
+    }
+
+    #[test]
+    fn invisible_math_glyphs_skip_lookup_while_visible_missing_slots_report_the_character()
+     {
+        use crate::ir::math_font::FontId;
+        let glyph = |ch: char, scale| MathDraw::Glyph {
+            x: 0.5,
+            y: 1.,
+            font: FontId::MainRegular,
+            char_code: ch as u32,
+            scale,
+            color: RED,
+        };
+        let visible = pixels(&[formula(vec![glyph('A', 1.), glyph('🙂', 0.)])]).unwrap();
+        assert!(visible.pixels().iter().any(|p| p.red() > 200));
+        assert!(visible.pixels()[64 * 16..].iter().all(|p| p.alpha() == 0));
+        let err = pixels(&[formula(vec![glyph('🙂', 1.)])]).unwrap_err();
+        assert!(err.contains("missing glyph") && err.contains('🙂'), "{err}");
+    }
 }
