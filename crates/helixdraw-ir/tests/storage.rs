@@ -31,3 +31,28 @@ fn explicit_empty_storage_has_the_same_value_as_an_unused_end() {
     assert!(std::ptr::eq(heads.at(Arrow::End), copy.at(Arrow::End)));
     assert_eq!(heads.start[0], Tip::SPACE);
 }
+
+#[test]
+fn public_tip_counts_must_fit_the_stored_slots_at_each_end() {
+    use helixdraw_ir::{MAX_TIPS, P};
+    for (nstart, nend, valid) in [
+        (MAX_TIPS, MAX_TIPS, true),
+        (MAX_TIPS + 1, 0, false),
+        (0, MAX_TIPS + 1, false),
+    ] {
+        let item = Item::Line {
+            pts: vec![P::new(0., 0.), P::new(10., 0.)],
+            closed: false,
+            style: Style {
+                arrow: Arrow::Both,
+                heads: Heads {
+                    nstart,
+                    nend,
+                    ..Heads::NONE
+                },
+                ..Default::default()
+            },
+        };
+        assert_eq!(item.geometry_is_finite(), valid);
+    }
+}

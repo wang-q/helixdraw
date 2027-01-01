@@ -2,6 +2,8 @@
 
 ## Unreleased - ReleaseDate
 
+- Reject oversized arrow stacks in checked bounds and fallible writers before
+  indexing their tip storage.
 - Emit one circle contact at a line tangency, including at a segment endpoint.
 - Reject non-finite interval endpoints before sampling path decorations.
 - Return only the requested portion of a small closed path when slicing it by

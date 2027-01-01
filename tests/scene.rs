@@ -97,3 +97,45 @@ fn the_clip_frames_a_curve_in_screen_print_and_preview_units() -> Result<(), Str
     }
     Ok(())
 }
+
+#[test]
+fn checked_consumers_reject_arrow_counts_beyond_the_ir_stack() {
+    use helixdraw::{
+        geometry::bounds::checked_item_bounds,
+        ir::{Arrow, Bounds, Heads, MAX_TIPS},
+    };
+    let font = Font::builtin();
+    for (nstart, nend) in [(MAX_TIPS + 1, 1), (0, usize::MAX)] {
+        let items = [Item::Line {
+            pts: vec![P::new(0., 2.), P::new(40., 2.)],
+            closed: false,
+            style: Style {
+                stroke: Some(Rgba::rgb(0., 0., 0.)),
+                arrow: Arrow::Both,
+                heads: Heads {
+                    nstart,
+                    nend,
+                    ..Heads::NONE
+                },
+                ..Default::default()
+            },
+        }];
+        let page = Drawing {
+            items: &items,
+            bounds: Bounds {
+                min: P::new(0., 0.),
+                max: P::new(40., 4.),
+            },
+            font,
+        };
+        assert!(checked_item_bounds(&items[0], font).is_err());
+        assert!(svg::to_svg_with_options(page, Default::default()).is_err());
+        assert!(pdf::to_pdf(page).is_err());
+        #[cfg(feature = "png")]
+        {
+            use helixdraw::render::{png, terminal};
+            assert!(png::to_png(page, 1).is_err());
+            assert!(terminal::render(page, &terminal::Options::default()).is_err());
+        }
+    }
+}

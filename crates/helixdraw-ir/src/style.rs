@@ -665,6 +665,8 @@ impl Style {
                 Fading::Side { angle, .. } => angle.is_finite(),
                 Fading::Circle { solid } | Fading::Ring { solid } => solid.is_finite(),
             })
+            && self.heads.nstart <= self.heads.start.len()
+            && self.heads.nend <= self.heads.end.len()
             && self.heads.start.iter().all(Tip::geometry_is_finite)
             && self.heads.end.iter().all(Tip::geometry_is_finite)
             && (self.arrow == Arrow::No || Tip::head(self.width).geometry_is_finite())
