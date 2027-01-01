@@ -2080,4 +2080,50 @@ mod tests {
                 .contains("length")
         );
     }
+
+    #[cfg(feature = "png")]
+    #[test]
+    fn print_svg_flips_the_rotation_matrix_but_leaves_the_clip_on_the_page() {
+        use crate::raster::Raster;
+        let b = Bounds {
+            min: P::new(2., 1.),
+            max: P::new(8., 5.),
+        };
+        let image = Raster::from_rgba(b, 1, 1, &[255, 0, 0, 128])
+            .unwrap()
+            .place(90., false, false, Some(b))
+            .unwrap();
+        let plain = to_print_svg(page(&[]), &[(0, &image)]).unwrap();
+        let subset = to_print_svg_with_subsets(page(&[]), &[(0, &image)]).unwrap();
+        assert_eq!(plain, subset);
+        assert!(plain.contains(r#"width="10mm" height="5mm""#));
+        let (clip, rest) = plain.split_once("<image transform=\"matrix(").unwrap();
+        assert!(clip.contains(r#"<rect x="2" y="-5" width="6" height="4"/>"#));
+        let matrix = rest
+            .split_once(')')
+            .unwrap()
+            .0
+            .split_whitespace()
+            .map(|x| x.parse::<f32>().unwrap())
+            .collect::<Vec<_>>();
+        let [a, b, c, d, e, f] = matrix[..] else {
+            panic!()
+        };
+        for (x, y, u, v) in [(2., -1., 7., 0.), (8., -5., 3., -6.), (5., -3., 5., -3.)] {
+            assert!((a * x + c * y + e - u).abs() < 1e-5);
+            assert!((b * x + d * y + f - v).abs() < 1e-5);
+        }
+        assert!(rest.contains("data:image/png;base64,iVBORw0KGgo"));
+        assert!(to_print_svg(page(&[]), &[(1, &image)]).is_err());
+        assert!(
+            to_print_svg(
+                Drawing {
+                    bounds: Bounds::ORIGIN,
+                    ..page(&[])
+                },
+                &[]
+            )
+            .is_err()
+        );
+    }
 }
