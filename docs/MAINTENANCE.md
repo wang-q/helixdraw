@@ -125,6 +125,23 @@ cargo test --locked --workspace --all-features --doc
 根包的每篇说明各占一个测试模块，失败信息直接给出 Markdown 文件名和代码块行号。
 例如，`cargo test --locked -p helixdraw --doc guides::typesetting` 只运行排版说明中的示例。
 
+### 本地浏览手册
+
+在仓库根目录运行以下命令。第一条需要 Python 3.11 或更新版本，第二条仅用于本机预览。
+
+```sh
+python3 tools/pages.py
+python3 -m http.server 8000 --bind 127.0.0.1 --directory target/pages
+```
+
+可用浏览器访问 `http://127.0.0.1:8000/`，也可直接读取 `target/pages/index.html`。
+[构建脚本](../tools/pages.py)用 rustdoc 渲染 Markdown，首页插图来自[圆面积示例](../examples/area.rs)。
+在手册内点击指南或包名可跳到对应的本地页面。源码、许可和项目目录链接指向 GitHub。
+
+新增手册页面时在脚本的 `GUIDES` 中登记文件名和导航文字。
+脚本先检查源码链接的本地路径、站内小节和资源文件，再用新站点替换 `target/pages/`。
+构建失败时检查报错中的来源页和目标，尤其是改名的小节标题。外部网站的可访问性不在检查范围内。
+
 ## 归档与版本
 
 五个包共用 `[workspace.package].version`。根清单的 `[workspace.dependencies]` 用精确版本引用同批子包。

@@ -1,0 +1,171 @@
+"""Build the HelixDraw manual and API reference using Rust and the Python standard library."""
+from html import escape, unescape
+from html.parser import HTMLParser
+import os
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import tempfile
+import tomllib
+from urllib.parse import quote, unquote, urlsplit
+from xml.etree import ElementTree
+
+ROOT = Path(__file__).resolve().parents[1]
+with (ROOT / "Cargo.toml").open("rb") as manifest:
+    REPO = tomllib.load(manifest)["workspace"]["package"]["repository"]
+
+GUIDES = {
+    "docs/README.md": ("index.html", "概览"),
+    "docs/DRAWING.md": ("drawing.html", "路径与画框"),
+    "docs/TYPESETTING.md": ("typesetting.html", "文字与公式"),
+    "docs/OUTPUT.md": ("output.html", "SVG 与 PDF"),
+    "docs/RASTER.md": ("raster.html", "位图与终端"),
+    "docs/ARCHITECTURE.md": ("architecture.html", "架构"),
+    "docs/MAINTENANCE.md": ("maintenance.html", "维护"),
+    "README.md": ("readme.html", "English"),
+}
+
+
+def guide_link(source, href):
+    """Resolve repository links relative to the Markdown file, before flattening it."""
+    url = urlsplit(href)
+    if url.scheme or url.netloc or not url.path:
+        return href
+    path = (ROOT / Path(source).parent / unquote(url.path)).resolve()
+    if not path.is_relative_to(ROOT) or not path.exists():
+        raise ValueError(f"{source}: invalid repository link {unquote(href)}")
+    relative = path.relative_to(ROOT).as_posix()
+    if relative in GUIDES:
+        target = GUIDES[relative][0]
+    elif re.fullmatch(r"crates/helixdraw-[a-z]+/README\.md", relative):
+        target = f"api/{path.parent.name.replace('-', '_')}/index.html"
+    else:
+        kind = "tree" if path.is_dir() else "blob"
+        target = f"{REPO}/{kind}/main/{quote(relative)}"
+    return url._replace(path=target).geturl()
+
+
+class Links(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.ids = set()
+        self.urls = []
+
+    def handle_starttag(self, tag, attrs):
+        for key, value in attrs:
+            if key == "id":
+                self.ids.add(value)
+            if key in ("href", "src"):
+                self.urls.append(value)
+
+
+def check_links(site):
+    """Check the final HTML, including generated navigation and Unicode section IDs."""
+    site = site.resolve()
+    pages = {}
+    for page in site.glob("*.html"):
+        links = Links()
+        links.feed(page.read_text(encoding="utf-8"))
+        pages[page] = links
+    count = 0
+    for page, links in pages.items():
+        for href in links.urls:
+            url = urlsplit(href)
+            if url.scheme or url.netloc:
+                continue
+            count += 1
+            path = (site / unquote(url.path)).resolve() if url.path else page
+            if not path.is_relative_to(site) or not path.is_file():
+                raise ValueError(f"{page.name}: missing destination {unquote(href)}")
+            if url.fragment and path in pages and unquote(url.fragment) not in pages[path].ids:
+                raise ValueError(f"{page.name}: missing section in {unquote(href)}")
+    return count
+
+
+def check_area(data):
+    root = ElementTree.fromstring(data)
+    label = root.find("{*}text")
+    if not (root.tag == "{http://www.w3.org/2000/svg}svg"
+            and root.get("role") == "img" and root.get("aria-label")
+            and root.find("{*}circle") is not None and root.find(".//{*}path") is not None
+            and label is not None and (label.text or "").strip() == "Area ="):
+        raise ValueError("The area example must contain a labeled disk, text and a formula")
+
+
+def navigation(current):
+    links = []
+    for filename, title in GUIDES.values():
+        active = ' aria-current="page"' if filename == current else ""
+        language = ' lang="en"' if filename == "readme.html" else ""
+        links.append(f'<a href="{filename}"{language}{active}>{title}</a>')
+    return (
+        '<header><a class="brand" href="index.html">HelixDraw</a>'
+        '<a href="api/helixdraw/index.html">Rust API</a>'
+        f'<a href="{REPO}">GitHub</a></header>'
+        '<div class="layout"><nav lang="zh-CN">' + "".join(links) + '</nav><main>'
+    )
+
+
+def render_guide(source, site):
+    output, _ = GUIDES[source]
+    subprocess.run([
+        "rustdoc", "--edition", "2024", "--markdown-no-toc", "--markdown-css", "guide.css",
+        "-D", "warnings", str(ROOT / source), "-o", str(site),
+    ], check=True)
+    # Both READMEs produce README.html, so move each before rendering the next.
+    page = site / Path(source).with_suffix(".html").name
+    text = page.read_text(encoding="utf-8")
+    page.unlink()
+
+    def link(match):
+        url = guide_link(source, unescape(match[1]))
+        return f'<a href="{escape(url)}"'
+
+    text = re.sub(r'<a href="([^"]+)"', link, text)
+    if source != "README.md":
+        text = text.replace('<html lang="en">', '<html lang="zh-CN">', 1)
+    before, marker, content = text.partition('<h1 class="title">')
+    if not marker or "</body>" not in content:
+        raise ValueError(f"{source}: unexpected rustdoc page structure")
+    if output == "index.html":
+        content = content.replace("</p>", '</p><a class="drawing" href="area.svg">'
+                                  '<img src="area.svg" alt="圆与图注，面积等于 πr²"></a>', 1)
+    content = content.replace("</body>", "</main></div></body>", 1)
+    (site / output).write_text(before + navigation(output) + marker + content,
+                               encoding="utf-8", newline="\n")
+
+
+def build():
+    target = ROOT / "target"
+    target.mkdir(exist_ok=True)
+    output = target / "pages"
+    with tempfile.TemporaryDirectory(dir=target) as directory:
+        stage = Path(directory)
+        site = stage / "pages"
+        site.mkdir()
+        shutil.copyfile(ROOT / "tools/guide.css", site / "guide.css")
+        for source in GUIDES:
+            render_guide(source, site)
+
+        # Do not publish stale documentation from another crate or a previous build.
+        subprocess.run([
+            "cargo", "doc", "--locked", "--workspace", "--all-features", "--no-deps",
+            "--target-dir", str(stage),
+        ], cwd=ROOT, check=True, env={**os.environ, "RUSTDOCFLAGS": "-D warnings"})
+        (stage / "doc").rename(site / "api")
+        (site / "api/.lock").unlink(missing_ok=True)
+        area = subprocess.check_output(
+            ["cargo", "run", "--locked", "--quiet", "--example", "area"], cwd=ROOT,
+        )
+        check_area(area)
+        (site / "area.svg").write_bytes(area)
+        count = check_links(site)
+        if output.exists():
+            shutil.rmtree(output)
+        site.rename(output)
+        print(f"Built {len(GUIDES)} guides and checked {count} local links in {output}")
+
+
+if __name__ == "__main__":
+    build()

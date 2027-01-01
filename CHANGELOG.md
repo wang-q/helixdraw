@@ -2,6 +2,8 @@
 
 ## Unreleased - ReleaseDate
 
+- Build a local manual with linked API pages, checked section links and
+  the SVG produced by the disk example.
 - Index the drawing guides by task and link each component to a standalone example.
 - Run the test suites on the minimum Rust toolchain. Check default and
   raster-enabled builds on WebAssembly and validate archives independently.

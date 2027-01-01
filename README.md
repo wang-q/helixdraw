@@ -85,6 +85,11 @@ The [user guide (中文)](docs/README.md) links to runnable examples for
 See [architecture](docs/ARCHITECTURE.md) for the data flow and
 [maintenance](docs/MAINTENANCE.md) for local checks and packaging.
 
+To browse the manual and the API for all five crates together, run
+`python3 tools/pages.py` from the repository root with Python 3.11 or later.
+Open `target/pages/index.html`. The build uses Rust, rustdoc and the Python
+standard library.
+
 ## License
 
 The code is distributed under the [MIT license](LICENSE). Each crate with
