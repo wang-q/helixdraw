@@ -34,3 +34,22 @@ fn point_markers_keep_the_alpha_of_both_tinted_and_precolored_tiles() {
         assert_eq!(dot(paint.fade(0.)).a, 0.);
     }
 }
+
+#[test]
+fn gradient_swatches_match_the_original_stops_and_the_point_marker() {
+    let edge = Rgba::with_alpha(0.1, 0.25, 0.8, 1e-9);
+    for paint in [
+        Paint::Shade {
+            top: INK,
+            bottom: edge,
+            angle: 30.,
+        },
+        Paint::Radial { center: INK, edge },
+    ] {
+        for t in [-1., 0., 0.25, 0.5, 1., 2.] {
+            assert_eq!(paint.at(t), helixdraw_ir::mix(INK, edge, t.clamp(0., 1.)));
+        }
+        assert_eq!(paint.fade(0.5).at(1.).a, edge.a * 0.5);
+        assert_eq!(dot(paint), edge);
+    }
+}

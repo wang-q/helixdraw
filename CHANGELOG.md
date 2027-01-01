@@ -2,6 +2,8 @@
 
 ## Unreleased - ReleaseDate
 
+- Preserve the last color and alpha of linear and radial gradients when
+  sampling their endpoints.
 - Trim cubic curves with coincident endpoints when their arc length is
   positive.
 - Keep text and bounding-box rotation centers finite when adding the two edges

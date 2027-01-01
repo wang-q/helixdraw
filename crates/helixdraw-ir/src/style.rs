@@ -250,28 +250,8 @@ impl Paint {
     pub fn at(self, t: f32) -> Rgba {
         match self {
             Paint::Solid(c) => c,
-            Paint::Shade { top, bottom, .. } => {
-                let t = t.clamp(0.0, 1.0);
-                Rgba::with_alpha(
-                    top.r + (bottom.r - top.r) * t,
-                    top.g + (bottom.g - top.g) * t,
-                    top.b + (bottom.b - top.b) * t,
-                    top.a + (bottom.a - top.a) * t,
-                )
-            }
-            // A radial ramp is the same straight line of colour, measured out
-            // from the middle instead of down from the top.
-            Paint::Radial { center, edge } => {
-                let t = t.clamp(0.0, 1.0);
-                Rgba::with_alpha(
-                    center.r + (edge.r - center.r) * t,
-                    center.g + (edge.g - center.g) * t,
-                    center.b + (edge.b - center.b) * t,
-                    center.a + (edge.a - center.a) * t,
-                )
-            }
-            // A ball is one colour gone dark at the rim; the colour it is made
-            // of is the closest single answer.
+            Paint::Shade { top, bottom, .. } => mix(top, bottom, t.clamp(0., 1.)),
+            Paint::Radial { center, edge } => mix(center, edge, t.clamp(0., 1.)),
             Paint::Ball(c) => c,
             // A pattern is no one colour either; the ink its lines are drawn in
             // is the closest answer, and the one a tip taking the path's fill
@@ -684,6 +664,23 @@ mod tests {
     fn interpolation_preserves_endpoints_and_hex_clamps_channels() {
         let end = Rgba::rgb(0.001, 0., 0.25);
         assert_eq!(mix(B, end, 1.), end);
+        assert_eq!(
+            Paint::Radial {
+                center: B,
+                edge: end
+            }
+            .at(1.),
+            end
+        );
+        assert_eq!(
+            Paint::Shade {
+                top: B,
+                bottom: end,
+                angle: 0.
+            }
+            .at(1.),
+            end
+        );
         assert_eq!(mix(A, B, 0.5).hex(), "#804080bf");
         assert_eq!(Rgba::rgb(-1., 0.5, 1.5).hex(), "#0080ff");
     }
