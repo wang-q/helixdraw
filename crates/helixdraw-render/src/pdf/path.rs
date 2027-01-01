@@ -783,4 +783,55 @@ mod tests {
             assert!(output.trim_end().ends_with("Q\n/GS2 gs"));
         }
     }
+
+    #[test]
+    fn an_arrowhead_resets_the_shaft_dash_and_uses_its_own_fill_and_pen() {
+        use Placed::*;
+        let red = Rgba::with_alpha(1., 0., 0., 0.25);
+        let blue = Rgba::rgb(0., 0., 1.);
+        let pen = Style {
+            stroke: Some(blue),
+            width: 2.,
+            miterlimit: 4.,
+            ..Default::default()
+        }
+        .outer_stroke()
+        .unwrap();
+        let head = |fill, stroke| tips::Arrowhead {
+            fill,
+            stroke,
+            commands: vec![
+                Move(P::new(1., 2.)),
+                Line(P::new(5., 6.)),
+                Curve(P::new(4., 3.), P::new(2., 1.), P::new(1., 2.)),
+                Close,
+            ],
+        };
+        for (fill, stroke, op) in [
+            (Some(red), None, "f"),
+            (None, Some(pen), "S"),
+            (Some(red), Some(pen), "B"),
+        ] {
+            let out = stream(&[], |ctx| {
+                ctx.content.set_dash_pattern([2., 3.], 1.);
+                ctx.arrowhead(head(fill, stroke)).unwrap();
+                assert_eq!(
+                    ctx.current.unwrap().fill,
+                    if fill.is_some() { 0.25 } else { 1. }
+                );
+            });
+            assert!(out.contains("1 2 m\n5 6 l\n4 3 2 1 1 2 c\nh\n"));
+            assert_eq!(out.contains("[] 0 d"), stroke.is_some());
+            assert_eq!(out.contains("4 M"), stroke.is_some());
+            assert_eq!(out.lines().last(), Some(op));
+        }
+        stream(&[], |ctx| {
+            let bad = Stroke { width: -1., ..pen };
+            assert!(
+                ctx.arrowhead(head(None, Some(bad)))
+                    .unwrap_err()
+                    .contains("width")
+            );
+        });
+    }
 }
