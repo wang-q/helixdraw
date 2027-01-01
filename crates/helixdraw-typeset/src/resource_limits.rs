@@ -395,4 +395,63 @@ mod tests {
         let err = validate_input(&[choice(f64::INFINITY)], &mut 3).unwrap_err();
         assert!(err.contains("finite"));
     }
+
+    #[test]
+    fn a_ruled_array_charges_empty_cells_and_every_generated_formula_part() {
+        use crate::{
+            LayoutOptions, layout,
+            node::{AlignSpec, AlignType},
+            tests::ord,
+            to_display_list,
+        };
+        let array = Node::Array {
+            body: vec![
+                vec![
+                    Node::Sqrt {
+                        index: Some(Box::new(ord('3'))),
+                        body: Box::new(Node::Overline {
+                            body: Box::new(ord('x')),
+                        }),
+                    },
+                    ord('≘'),
+                ],
+                vec![Node::Underline {
+                    body: Box::new(ord('y')),
+                }],
+            ],
+            row_gaps: vec![],
+            hlines_before_row: vec![vec![false], vec![true], vec![]],
+            cols: Some(
+                ["l", "|", "r"]
+                    .map(|s| AlignSpec {
+                        align_type: if s == "|" {
+                            AlignType::Separator
+                        } else {
+                            AlignType::Align
+                        },
+                        align: Some(s.into()),
+                        pregap: None,
+                        postgap: None,
+                    })
+                    .into(),
+            ),
+            col_separation_type: None,
+            hskip_before_and_after: None,
+            add_jot: None,
+            arraystretch: 1.,
+        };
+        // Array, one omitted cell, three specs, two vertical spans, two rows of rules,
+        // and seven nodes across the three written cells.
+        let nodes = [array];
+        let mut budget = 16;
+        validate_input(&nodes, &mut budget).unwrap();
+        assert_eq!(budget, 0);
+        assert!(validate_input(&nodes, &mut 15).is_err());
+
+        let root = layout(&nodes, &LayoutOptions::default());
+        // Five parts for the indexed radical, three for the relation, two for
+        // the underlined letter, and four table rules.
+        assert_eq!(output_cost(&root), Ok(14));
+        assert_eq!(to_display_list(&root).items.len(), 14);
+    }
 }
