@@ -230,3 +230,103 @@ fn nested_accents_raise_only_the_outer_mark() {
         }
     }
 }
+
+#[test]
+fn extensible_relations_center_both_labels_on_the_longer_span() {
+    use helixdraw_typeset::node::Arrow::*;
+    let digit = draw(ord('1')).width;
+    for kind in [
+        Right,
+        Left,
+        Both,
+        DoubleRight,
+        DoubleLeft,
+        DoubleBoth,
+        LeftHarpoonUp,
+        LeftHarpoonDown,
+        RightHarpoonUp,
+        RightHarpoonDown,
+        Equal,
+        TwoHeadLeft,
+        TwoHeadRight,
+        RightLeftHarpoons,
+        LeftRightHarpoons,
+        RightEquilibrium,
+        LeftEquilibrium,
+        HookLeft,
+        HookRight,
+        MapsTo,
+        ToFrom,
+        RightLeft,
+    ] {
+        let arrow = |top: &str, bottom: Option<&str>| {
+            draw(Node::XArrow {
+                kind,
+                body: Box::new(letters(top)),
+                below: bottom.map(|s| Box::new(letters(s))),
+            })
+        };
+        let short = arrow("1", None);
+        let long = arrow("1", Some("111111"));
+        let reverse = arrow("111111", Some("1"));
+        assert!(
+            long.width > short.width && long.depth > short.depth,
+            "{kind:?}"
+        );
+        assert_eq!(long.width, reverse.width);
+        let [
+            MathDraw::Path {
+                x,
+                y,
+                commands,
+                fill: true,
+                ..
+            },
+            labels @ ..,
+        ] = long.items.as_slice()
+        else {
+            panic!("{kind:?}")
+        };
+        assert!(x.abs() < 1e-6 && (y - long.baseline + long.axis).abs() < 1e-6);
+        let mut left = f64::INFINITY;
+        let mut right = f64::NEG_INFINITY;
+        for cmd in commands {
+            let x = match cmd {
+                MathPath::MoveTo { x, .. }
+                | MathPath::LineTo { x, .. }
+                | MathPath::CubicTo { x, .. }
+                | MathPath::QuadTo { x, .. } => *x,
+                MathPath::Close => continue,
+            };
+            left = left.min(x);
+            right = right.max(x);
+        }
+        assert!(
+            left.abs() < 0.01 && (right - long.width).abs() < 0.01,
+            "{kind:?} {left} {right} {}",
+            long.width
+        );
+        assert_eq!(labels.len(), 7);
+        for (i, label) in labels.iter().enumerate() {
+            let MathDraw::Glyph {
+                x, y: base, scale, ..
+            } = label
+            else {
+                panic!()
+            };
+            assert_eq!(base < y, i == 0);
+            assert_eq!(*scale, 0.7);
+            let (index, count) = if i == 0 {
+                (0, 1)
+            } else {
+                (i - 1, labels.len() - 1)
+            };
+            let advance = digit * scale;
+            let start = (long.width - advance * count as f64) / 2.;
+            assert!(
+                (x - start - index as f64 * advance).abs() < 1e-5,
+                "{kind:?} {i}"
+            );
+        }
+    }
+}
