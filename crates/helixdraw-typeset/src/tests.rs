@@ -420,3 +420,16 @@ pub(crate) fn endpoint_bounds(commands: &[helixdraw_ir::MathPath]) -> [f64; 4] {
     assert!(x0 <= x1 && y0 <= y1, "empty path");
     [x0, y0, x1, y1]
 }
+
+pub(crate) fn ord(ch: char) -> Node {
+    Node::Ord {
+        mode: Mode::Math,
+        glyph: Glyph::new(ch),
+    }
+}
+
+pub(crate) fn group(s: &str) -> Node {
+    Node::OrdGroup {
+        body: s.chars().map(ord).collect(),
+    }
+}

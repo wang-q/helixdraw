@@ -121,3 +121,51 @@ pub(super) fn layout_array(
         color: options.color,
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    use crate::tests::{group, ord};
+
+    #[test]
+    fn align_removes_matrix_column_gaps_and_jot_goes_only_between_rows() {
+        let opts = LayoutOptions::default();
+        let body = [vec![group("11"), ord('2')], vec![ord('3'), ord('4')]];
+        let array =
+            |sep, jot| layout_array(&body, None, 1., jot, &[], &[], sep, false, &opts);
+        let matrix = array(None, false);
+        let compact = array(Some("small"), false);
+        let aligned = array(Some("alignat"), true);
+        assert!((aligned.width - 1.5).abs() < 1e-9);
+        assert!((matrix.width - aligned.width - 1.).abs() < 1e-9);
+        assert!(compact.width > aligned.width && compact.width < matrix.width);
+        assert!(
+            (aligned.height + aligned.depth - matrix.height - matrix.depth - 0.3).abs()
+                < 1e-9
+        );
+        let BoxContent::Array { cells, .. } = aligned.content else {
+            panic!()
+        };
+        assert_eq!(cells.len(), 4);
+        assert_eq!(cells[0].baseline_y, cells[1].baseline_y);
+        assert_eq!(cells[1].x, cells[3].x);
+        assert!((cells[2].baseline_y - cells[0].baseline_y - 1.5).abs() < 1e-9);
+    }
+
+    #[test]
+    fn an_empty_matrix_contributes_no_strut_or_cell_spacing() {
+        let b = layout_array(
+            &[],
+            None,
+            1.,
+            false,
+            &[],
+            &[],
+            None,
+            false,
+            &LayoutOptions::default(),
+        );
+        assert_eq!((b.width, b.height, b.depth), (0., 0., 0.));
+    }
+}
