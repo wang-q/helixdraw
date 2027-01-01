@@ -66,7 +66,8 @@ pub struct SvgOptions {
     pub outline_text: bool,
 }
 
-/// Writes an SVG, returning an error if a requested outline is unavailable.
+/// Writes an SVG. Reports non-finite geometry, invalid XML text, failed
+/// scatter exports and missing glyphs when outlining text.
 pub fn to_svg_with_options(
     fig: Drawing<'_>,
     options: SvgOptions,
@@ -380,8 +381,8 @@ fn write_document(
 /// browser preview uses the figure's background colour.
 ///
 /// # Panics
-/// Panics on invalid XML text in the figure or title, or a failed scatter
-/// export. Use [`to_html_with_options`] to receive a diagnostic.
+/// Panics on non-finite geometry, invalid XML text in the figure or title,
+/// or a failed scatter export. Use [`to_html_with_options`] for diagnostics.
 pub fn to_html(fig: Drawing<'_>, title: &str) -> String {
     to_html_with_options(fig, title, SvgOptions::default())
         .expect("expected a valid drawing and supported output options")
