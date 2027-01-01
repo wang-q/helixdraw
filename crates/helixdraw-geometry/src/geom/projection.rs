@@ -54,10 +54,10 @@ fn cross([x, y, z]: Point, [a, b, c]: Point) -> Point {
 // intervals onto their common direction before deciding to split.
 fn split_pair(a: &[Point], b: &[Point], camera: Option<f64>) -> Option<[Vec<Point>; 2]> {
     let normal = |face: &[Point]| {
-        let edge = delta(face[1], face[0]);
-        face[2..]
-            .iter()
-            .map(|&p| cross(edge, delta(p, face[0])))
+        // A repeated first vertex makes the first edge unusable as a normal basis.
+        face[1..]
+            .windows(2)
+            .map(|pair| cross(delta(pair[0], face[0]), delta(pair[1], face[0])))
             .max_by(|x, y| dot(*x, *x).total_cmp(&dot(*y, *y)))
             .unwrap()
     };
@@ -314,5 +314,27 @@ mod tests {
             [vec![p, q, p]]
         );
         assert!(clip(vec![outside, p, outside], |v| v[0], false).is_empty());
+    }
+
+    #[test]
+    fn splitting_a_face_does_not_depend_on_which_vertex_starts_the_ring() {
+        let mut slope = [
+            [-2., -1., -1.],
+            [2., -1., 1.],
+            [2., 1., 1.],
+            [-2., 1., -1.],
+            [-2., -1., -1.],
+        ];
+        let flat = [[-2., -1., 0.], [2., -1., 0.], [2., 1., 0.], [-2., 1., 0.]];
+        for _ in 0..slope.len() {
+            let [back, front] =
+                split_pair(&slope, &flat, Some(4.)).expect("intersecting planes");
+            assert!(back.iter().all(|p| p[2] <= 0.));
+            assert!(front.iter().all(|p| p[2] >= 0.));
+            for seam in [[0., -1., 0.], [0., 1., 0.]] {
+                assert!(back.contains(&seam) && front.contains(&seam));
+            }
+            slope.rotate_left(1);
+        }
     }
 }

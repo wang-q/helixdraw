@@ -2,6 +2,8 @@
 
 ## Unreleased - ReleaseDate
 
+- Split intersecting convex faces in the correct drawing order even if the
+  first vertex repeats.
 - Reject non-finite terminal label sizes and target lengths before cell
   placement.
 - Preserve terminal line junctions when an opaque paper or screen background

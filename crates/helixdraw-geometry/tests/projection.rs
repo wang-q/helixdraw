@@ -35,13 +35,16 @@ fn clipping_preserves_input_indices_and_equal_depth_order() {
     assert_eq!(parts[3].points, [P::new(2., 0.), P::new(2., 0.)]);
 }
 
-#[test]
-fn only_splittable_faces_can_introduce_a_closing_edge() {
-    let face = |z: f64| Object {
+fn face(z: f64) -> Object {
+    Object {
         points: vec![[-2., -1., -z], [2., -1., z], [2., 1., z], [-2., 1., -z]],
         closed: true,
         split: true,
-    };
+    }
+}
+
+#[test]
+fn only_splittable_faces_can_introduce_a_closing_edge() {
     for split in [true, false] {
         let mut a = face(1.);
         a.split = split;
@@ -73,4 +76,23 @@ fn nonfinite_views_cannot_disappear_behind_the_near_plane() {
         ..Camera::default()
     };
     assert!(camera.project(vec![path(&[[1., 0., 0.]])]).is_err());
+}
+
+#[test]
+fn a_repeated_corner_does_not_hide_the_front_half_of_a_crossing_face() {
+    for repeated in [0, 1] {
+        let mut faces = vec![face(1.), face(0.)];
+        let points = &mut faces[repeated].points;
+        points.insert(0, points[0]);
+        let parts = Camera::default().project(faces).unwrap();
+        assert_eq!(
+            parts.iter().map(|p| p.source).collect::<Vec<_>>(),
+            [0, 1, 0]
+        );
+        assert!(parts[0].points.iter().all(|p| p.x <= 0.));
+        assert!(parts[2].points.iter().all(|p| p.x >= 0.));
+        for edge in [P::new(0., -1.), P::new(0., 1.)] {
+            assert!(parts[0].points.contains(&edge) && parts[2].points.contains(&edge));
+        }
+    }
 }
