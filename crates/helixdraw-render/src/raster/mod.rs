@@ -678,4 +678,30 @@ mod tests {
             assert_eq!((p.red(), p.blue(), p.alpha()), (r, b, a), "{x} {y}");
         }
     }
+
+    #[test]
+    fn raster_shading_uses_the_shape_box_in_y_up_drawing_coordinates() {
+        let render =
+            |fill| pixels(&[block(P::new(8., 4.), P::new(56., 28.), fill)]).unwrap();
+        let linear = render(Paint::Shade {
+            top: RED,
+            bottom: BLUE,
+            angle: 90.,
+        });
+        assert!(linear.pixel(9, 16).unwrap().red() > 240);
+        assert!(linear.pixel(54, 16).unwrap().blue() > 240);
+        let radial = render(Paint::Radial {
+            center: RED,
+            edge: BLUE,
+        });
+        assert!(radial.pixel(32, 16).unwrap().red() > 240);
+        for (x, y) in [(8, 16), (32, 27)] {
+            assert!(radial.pixel(x, y).unwrap().blue() > 240);
+        }
+        let ball = render(Paint::Ball(RED));
+        assert!(ball.pixel(22, 11).unwrap().blue() > ball.pixel(41, 20).unwrap().blue());
+        let fade = render(Paint::Fade(BLUE));
+        assert_eq!(fade.pixel(48, 16).unwrap().alpha(), 255);
+        assert_eq!(fade.pixel(9, 5).unwrap().alpha(), 0);
+    }
 }
