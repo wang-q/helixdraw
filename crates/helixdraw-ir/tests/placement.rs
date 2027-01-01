@@ -311,3 +311,46 @@ fn a_rule_follows_the_visible_run_to_the_next_baseline() {
     assert!((pts[1].x - placed.bounds.max.x).abs() < 1e-4);
     assert!((pts[0].y - placed.origin.y - font.x_height() * size * 0.5).abs() < 1e-5);
 }
+
+#[test]
+fn a_compound_marker_keeps_its_curve_and_pen_when_translated_as_a_batch() {
+    use helixdraw_ir::{Bounds, OutlineCommand::*, outer_width, point_is_finite};
+    let MarkerKind::Outline(mut mark) = outline() else {
+        unreachable!()
+    };
+    mark.style.double = Some(Rgba::rgb(1., 1., 1.));
+    mark.style.core = Some(2.);
+    mark.cmds.extend([
+        Move(P::new(0., -2.)),
+        Curve(P::new(1., -2.), P::new(1., 2.), P::new(0., 2.)),
+        Close,
+    ]);
+    let mut batch = Markers::new(vec![P::new(1., 0.)], MarkerKind::Outline(mark), None);
+    batch.translate(P::new(5., 4.));
+    let Item::Path { subpaths, style } = batch.at(0) else {
+        panic!()
+    };
+    let [line, cap] = subpaths.as_slice() else {
+        panic!()
+    };
+    assert!(!line.closed && cap.closed);
+    assert_eq!(cap.start, P::new(8., 4.));
+    let [Seg::Curve { c1, c2, to }] = cap.segs[..] else {
+        panic!()
+    };
+    assert_eq!(
+        [c1, c2, to],
+        [P::new(8., 5.), P::new(4., 5.), P::new(4., 4.)]
+    );
+    let [Seg::Line(end)] = line.segs[..] else {
+        panic!()
+    };
+    let mut hull = Bounds::point(cap.start);
+    for p in [line.start, end, c1, c2, to] {
+        assert!(point_is_finite(p));
+        hull.include(p);
+    }
+    let padded = hull.grow(outer_width(&style) / 2.);
+    assert!(padded.is_finite());
+    assert_eq!((padded.min, padded.max), (P::new(2., 1.), P::new(10., 7.)));
+}
