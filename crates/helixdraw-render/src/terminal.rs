@@ -206,7 +206,6 @@ pub fn render(fig: Drawing<'_>, opt: &Options) -> Result<String, String> {
     let mut canvas = Pixmap::new(width, height).ok_or("Invalid terminal canvas")?;
     let mut labels = vec![None; cols * rows];
     check(fig.items, false)?;
-    let wires = wires(fig, opt, t);
     // An opaque screen or paper background would set every terminal dot.
     let mut start = usize::from(matches!(
         fig.items.first(),
@@ -216,6 +215,14 @@ pub fn render(fig: Drawing<'_>, opt: &Options) -> Result<String, String> {
                 && (style.fill == palette::get("bg").map(Paint::Solid)
                     || style.fill == Some(Paint::Solid(Rgba::rgb(1.,1.,1.))))
     ));
+    let wires = wires(
+        Drawing {
+            items: &fig.items[start..],
+            ..fig
+        },
+        opt,
+        t,
+    );
     for (index, item) in fig.items.iter().enumerate() {
         let Item::Text {
             pos,

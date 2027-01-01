@@ -2,6 +2,8 @@
 
 ## Unreleased - ReleaseDate
 
+- Preserve terminal line junctions when an opaque paper or screen background
+  is skipped.
 - Expand unit and public API tests for all four components and verify shared
   drawing bounds and typeset output through the root crate.
 - Align single-glyph custom operators on the math axis with or without stacked

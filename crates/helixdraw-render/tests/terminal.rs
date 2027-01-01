@@ -75,9 +75,8 @@ fn crossing_lines_have_one_junction_and_per_row_color_resets() {
     assert_eq!(out.matches("\x1b[0m").count(), 3);
 }
 
-#[test]
-fn transparent_background_and_white_paper_give_the_same_dot_cells() {
-    let bg = Item::Rect {
+fn white_paper() -> Item {
+    Item::Rect {
         min: BOUNDS.min,
         max: BOUNDS.max,
         radius: 0.,
@@ -85,11 +84,15 @@ fn transparent_background_and_white_paper_give_the_same_dot_cells() {
             fill: Some(Paint::Solid(Rgba::rgb(1., 1., 1.))),
             ..Style::default()
         },
-    };
+    }
+}
+
+#[test]
+fn transparent_background_and_white_paper_give_the_same_dot_cells() {
     let diagonal = line(P::new(0., 0.), P::new(16., 12.));
     let out = render(std::slice::from_ref(&diagonal)).unwrap();
     assert!(out.chars().any(|c| ('\u{2801}'..='\u{28ff}').contains(&c)));
-    assert_eq!(out, render(&[bg, diagonal]).unwrap());
+    assert_eq!(out, render(&[white_paper(), diagonal]).unwrap());
 }
 
 #[test]
@@ -170,4 +173,19 @@ fn nonfinite_pen_width_is_rejected_for_straight_and_diagonal_lines() {
         item.style_mut().unwrap().width = f32::NAN;
         assert!(render(&[item]).is_err(), "{end:?}");
     }
+}
+
+#[test]
+fn ignoring_white_paper_preserves_line_junctions_and_original_item_indices() {
+    let mut items = vec![
+        white_paper(),
+        line(P::new(0., 6.), P::new(16., 6.)),
+        line(P::new(8., 0.), P::new(8., 12.)),
+        label("A", 0., Anchor::West, 0.),
+    ];
+    let bare = render(&items[1..]).unwrap();
+    assert!(bare.contains('┼'));
+    assert_eq!(render(&items).unwrap(), bare);
+    items.push(label("B", 0., Anchor::West, 0.));
+    assert!(render(&items).unwrap_err().contains("collision at item 4"));
 }
