@@ -1,7 +1,7 @@
 //! Public layout contracts for resolved formulas, independent of any parser.
 use helixdraw_ir::{MathDraw, MathLayout, MathStyle, Rgba};
 use helixdraw_typeset::{
-    node::{FontId, Glyph, Mode, Node},
+    node::{FontId, Glyph, Measurement, Mode, Node},
     prepare,
 };
 
@@ -125,4 +125,33 @@ fn a_font_on_an_expression_reaches_its_scripts_but_preserves_large_operators() {
         assert!(glyph(&sub, '1').1 > sub.baseline);
         assert!(sub.width > normal.width);
     }
+}
+
+#[test]
+fn a_binomial_has_two_delimiters_and_no_fraction_rule() {
+    let fraction = |with_bar| Node::GenFrac {
+        continued: false,
+        numer: Box::new(ord('n')),
+        denom: Box::new(ord('k')),
+        has_bar_line: with_bar,
+        left_delim: Some("(".into()),
+        right_delim: Some(")".into()),
+        bar_size: Some(Measurement::Pt(1.)),
+    };
+    let plain = draw(fraction(false));
+    assert_eq!(plain.items.len(), 4);
+    assert!(glyph(&plain, '(').0 < glyph(&plain, 'n').0);
+    assert!(glyph(&plain, 'n').1 < glyph(&plain, 'k').1);
+    assert!(glyph(&plain, 'k').0 < glyph(&plain, ')').0);
+    let fraction = draw(fraction(true));
+    let rule = fraction
+        .items
+        .iter()
+        .find(|it| matches!(it, MathDraw::Line { .. }))
+        .unwrap();
+    let MathDraw::Line { y, thickness, .. } = rule else {
+        panic!()
+    };
+    assert_eq!(*thickness, 0.1);
+    assert!((*y + fraction.axis - fraction.height).abs() < 1e-9);
 }

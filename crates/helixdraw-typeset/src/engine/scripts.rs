@@ -415,3 +415,110 @@ fn select_surd_height(min_height: f64) -> f64 {
     // For very tall content, use the largest + stack
     SURD_HEIGHTS[4].max(min_height)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    use crate::tests::{group, ord};
+
+    #[test]
+    fn thick_fraction_bars_keep_clearance_above_and_below_the_axis() {
+        for (style, multiplier) in [(MathStyle::Display, 3.), (MathStyle::Text, 1.)] {
+            let opts = LayoutOptions::default().with_style(style);
+            let bar = 0.25;
+            let fraction = layout_fraction(&ord('g'), &ord('A'), bar, false, &opts);
+            let BoxContent::Fraction {
+                numer,
+                denom,
+                numer_shift,
+                denom_shift,
+                numer_scale,
+                denom_scale,
+                ..
+            } = fraction.content
+            else {
+                panic!()
+            };
+            let axis = opts.metrics().axis_height;
+            let above = numer_shift - numer.depth * numer_scale - axis - bar / 2.;
+            let below = axis - bar / 2. + denom_shift - denom.height * denom_scale;
+            assert!(
+                above + 1e-9 >= multiplier * bar && below + 1e-9 >= multiplier * bar
+            );
+        }
+    }
+
+    #[test]
+    fn a_continued_fraction_pads_the_numerator_before_computing_a_barless_gap() {
+        let opts = LayoutOptions::default();
+        let tall = Node::Rule {
+            width: Measurement::Em(1.),
+            height: Measurement::Em(1.5),
+            shift: None,
+        };
+        let result = layout_fraction(&ord('x'), &tall, 0., true, &opts);
+        let BoxContent::Fraction {
+            numer,
+            denom,
+            numer_shift,
+            denom_shift,
+            ..
+        } = result.content
+        else {
+            panic!()
+        };
+        assert_eq!((numer.height, numer.depth), (0.85, 0.35));
+        let gap = numer_shift + denom_shift - numer.depth - denom.height;
+        assert!((gap - 7. * opts.metrics().default_rule_thickness).abs() < 1e-9);
+    }
+
+    #[test]
+    fn a_subscript_removes_italic_correction_only_on_a_direct_glyph() {
+        let opts = LayoutOptions::default();
+        let kern = |base| {
+            let b = layout_supsub(Some(&base), None, Some(&ord('1')), &opts, None);
+            let BoxContent::SupSub { sub_h_kern, .. } = b.content else {
+                panic!()
+            };
+            sub_h_kern
+        };
+        let italic = get_char_metrics(FontId::MathItalic, 'f' as u32)
+            .unwrap()
+            .italic;
+        assert!(italic > 0.);
+        assert_eq!(kern(ord('f')), -italic);
+        assert_eq!(kern(group("f")), 0.);
+    }
+
+    #[test]
+    fn scripts_leave_four_rule_thicknesses_between_tall_boxes() {
+        let opts = LayoutOptions::default();
+        let rule = |dy| Node::Rule {
+            shift: Some(Measurement::Em(dy)),
+            height: Measurement::Em(2.),
+            width: Measurement::Em(1.),
+        };
+        let b = layout_supsub(
+            Some(&ord('x')),
+            Some(&rule(-1.)),
+            Some(&rule(0.)),
+            &opts,
+            None,
+        );
+        let BoxContent::SupSub {
+            sup: Some(sup),
+            sub: Some(sub),
+            sup_shift,
+            sub_shift,
+            sup_scale,
+            sub_scale,
+            ..
+        } = b.content
+        else {
+            panic!()
+        };
+        let gap = sup_shift + sub_shift - sup.depth * sup_scale - sub.height * sub_scale;
+        assert!((gap - 4. * opts.metrics().default_rule_thickness).abs() < 1e-9);
+    }
+}
