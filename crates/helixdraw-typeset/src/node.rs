@@ -277,3 +277,17 @@ pub enum Node {
         body: Vec<Node>,
     },
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn plain_glyphs_preserve_the_codepoint_without_inferring_a_variant() {
+        for ch in ['|', '○', '𝑥', 'λ', '中'] {
+            let glyph = Glyph::new(ch);
+            assert_eq!(glyph.ch, ch);
+            assert_eq!(glyph.variant, Variant::Normal);
+        }
+    }
+}

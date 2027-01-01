@@ -62,3 +62,58 @@ pub fn get_char_metrics(font_id: FontId, char_code: u32) -> Option<CharMetrics> 
             }
         })
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_embedded_table_has_unique_sorted_slots_and_finite_measurements() {
+        use FontId::*;
+        for id in [
+            AmsRegular,
+            CaligraphicRegular,
+            FrakturRegular,
+            FrakturBold,
+            MainBold,
+            MainBoldItalic,
+            MainItalic,
+            MainRegular,
+            MathBoldItalic,
+            MathItalic,
+            SansSerifBold,
+            SansSerifItalic,
+            SansSerifRegular,
+            ScriptRegular,
+            Size1Regular,
+            Size2Regular,
+            Size3Regular,
+            Size4Regular,
+            TypewriterRegular,
+        ] {
+            let table = get_metrics_table(id);
+            assert!(!table.is_empty());
+            assert!(table.windows(2).all(|pair| pair[0].0 < pair[1].0), "{id}");
+            for &(code, depth, height, italic, skew, width) in table {
+                let m = get_char_metrics(id, code).unwrap();
+                let values = [m.depth, m.height, m.italic, m.skew, m.width];
+                assert!(values.into_iter().all(f64::is_finite), "{id} U+{code:X}");
+                assert_eq!(
+                    values,
+                    [depth, height, italic, skew, width],
+                    "{id} U+{code:X}"
+                );
+            }
+        }
+        assert!(get_char_metrics(CjkRegular, '中' as u32).is_none());
+    }
+
+    #[test]
+    fn italic_x_resolves_to_the_same_metrics_in_both_alphabets() {
+        let metrics =
+            |ch: char| get_char_metrics(FontId::MathItalic, ch as u32).unwrap();
+        let (a, b) = (metrics('x'), metrics('𝑥'));
+        assert_eq!((a.width, a.italic, a.skew), (b.width, b.italic, b.skew));
+        assert!((a.width - 0.57153).abs() < 1e-6);
+    }
+}

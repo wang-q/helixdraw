@@ -134,3 +134,23 @@ pub static MATH_CONSTANTS_BY_SIZE: [MathConstants; 3] = [
 pub fn get_global_metrics(size_index: usize) -> &'static MathConstants {
     &MATH_CONSTANTS_BY_SIZE[size_index.min(2)]
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn mu_and_rule_thickness_follow_the_selected_font_size() {
+        for (size, quad, rule) in [
+            (0, 1., 0.04),
+            (1, 1.171, 0.049),
+            (2, 1.472, 0.049),
+            (usize::MAX, 1.472, 0.049),
+        ] {
+            let m = get_global_metrics(size);
+            assert!((18. * m.css_em_per_mu() - quad).abs() < 1e-12);
+            assert_eq!(m.default_rule_thickness, rule);
+            assert_eq!(m.axis_height, 0.25);
+        }
+    }
+}

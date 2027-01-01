@@ -290,3 +290,87 @@ fn is_math_italic_greek(ch: char) -> bool {
                 | '\u{03F5}'
     )
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn math_letters_and_variants_choose_their_own_fonts() {
+        for ch in ['f', 'Z', 'α', 'ϑ', 'ϕ', 'ϖ', 'ϱ', 'ϵ'] {
+            assert_eq!(select_font(Glyph::new(ch), Mode::Math), FontId::MathItalic);
+            assert_eq!(select_font(Glyph::new(ch), Mode::Text), FontId::MainRegular);
+        }
+        for ch in ['7', 'Γ', '+'] {
+            assert_eq!(select_font(Glyph::new(ch), Mode::Math), FontId::MainRegular);
+        }
+        let glyph = Glyph {
+            ch: '∅',
+            variant: Variant::Ams,
+        };
+        assert_eq!(select_font(glyph, Mode::Math), FontId::AmsRegular);
+    }
+
+    #[test]
+    fn missing_wide_glyphs_and_narrow_symbols_get_distinct_fallback_metrics() {
+        let opts = LayoutOptions::default();
+        for ch in ['あ', 'ㇷ', '漢', '한', '！', '🧭', '✓', '☀', '⭐'] {
+            let fallback = layout_symbol(Glyph::new(ch), Mode::Text, &opts);
+            assert_eq!((fallback.width, fallback.depth), (1., 0.), "{ch}");
+            assert!(fallback.height > opts.metrics().x_height);
+            assert!(matches!(
+                fallback.content,
+                BoxContent::Glyph {
+                    font_id: FontId::CjkRegular,
+                    ..
+                }
+            ));
+        }
+        let narrow = layout_symbol(Glyph::new('א'), Mode::Text, &opts);
+        assert_eq!(
+            (narrow.width, narrow.height),
+            (0.5, opts.metrics().x_height)
+        );
+    }
+
+    #[test]
+    fn the_white_circle_is_fitted_to_the_ams_square_without_distortion() {
+        let opts = LayoutOptions::default();
+        let circle = Glyph {
+            ch: '◯',
+            variant: Variant::WhiteCircle,
+        };
+        let result = layout_symbol(circle, Mode::Math, &opts);
+        let square = get_char_metrics(FontId::AmsRegular, '□' as u32).unwrap();
+        assert!((result.width - square.width).abs() < 1e-9);
+        assert_eq!((result.height, result.depth), (square.height, square.depth));
+        let BoxContent::HBox(parts) = result.content else {
+            panic!()
+        };
+        assert_eq!(parts[0].width, parts[2].width);
+        let BoxContent::RaiseBox { body, shift } = &parts[1].content else {
+            panic!()
+        };
+        assert!(
+            (body.height - body.depth + 2. * shift - square.height + square.depth).abs()
+                < 1e-9
+        );
+        assert!(body.height + body.depth <= square.height + square.depth + 1e-9);
+    }
+
+    #[test]
+    fn short_mid_is_a_filled_rule_centered_on_the_axis() {
+        let opts = LayoutOptions::default();
+        let b = layout_symbol(
+            Glyph {
+                ch: '∣',
+                variant: Variant::ShortMid,
+            },
+            Mode::Math,
+            &opts,
+        );
+        assert!((b.height + b.depth - 0.675).abs() < 1e-9);
+        assert!((b.height - b.depth - 2. * opts.metrics().axis_height).abs() < 1e-9);
+        assert!(matches!(b.content, BoxContent::Outline { fill: true, .. }));
+    }
+}
