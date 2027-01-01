@@ -3,7 +3,7 @@
 
 use helixdraw_render::{
     ir::{
-        Anchor, Bounds, Drawing, Item, P, Paint, Rgba, Style,
+        Anchor, Bounds, Drawing, Fading, Item, P, Paint, Rgba, Side, Style,
         font::{Cut, Face, Font},
     },
     terminal::{self, Options},
@@ -92,7 +92,17 @@ fn transparent_background_and_white_paper_give_the_same_dot_cells() {
     let diagonal = line(P::new(0., 0.), P::new(16., 12.));
     let out = render(std::slice::from_ref(&diagonal)).unwrap();
     assert!(out.chars().any(|c| ('\u{2801}'..='\u{28ff}').contains(&c)));
-    assert_eq!(out, render(&[white_paper(), diagonal]).unwrap());
+    let mut dark = white_paper();
+    dark.style_mut().unwrap().fill = Some(Paint::Solid(
+        helixdraw_geometry::palette::get("bg").unwrap(),
+    ));
+    assert_eq!(out, render(&[dark, diagonal.clone()]).unwrap());
+    assert_eq!(out, render(&[white_paper(), diagonal.clone()]).unwrap());
+    assert_ne!(out, render(&[diagonal.clone(), white_paper()]).unwrap());
+    assert_ne!(
+        out,
+        render(&[white_paper(), white_paper(), diagonal]).unwrap()
+    );
 }
 
 #[test]
@@ -305,4 +315,60 @@ fn transparent_labels_neither_reserve_cells_nor_request_clipped_glyphs() {
             .unwrap_err()
             .contains("label collision at item 1")
     );
+}
+
+#[test]
+fn tinted_partial_or_styled_backgrounds_remain_visible_as_dots() {
+    let diagonal = line(P::new(0., 0.), P::new(16., 12.));
+    let bare = render(std::slice::from_ref(&diagonal)).unwrap();
+    let white = Rgba::rgb(1., 1., 1.);
+    for color in [
+        Rgba { a: 0.5, ..white },
+        Rgba::rgb(1., 1., 254. / 255.),
+        INK,
+    ] {
+        let mut tinted = white_paper();
+        tinted.style_mut().unwrap().fill = Some(Paint::Solid(color));
+        assert_ne!(
+            render(&[tinted, diagonal.clone()]).unwrap(),
+            bare,
+            "{color:?}"
+        );
+    }
+    let mut partial = white_paper();
+    let Item::Rect { max, .. } = &mut partial else {
+        unreachable!()
+    };
+    *max = P::new(12., 8.);
+    let mut stroked = white_paper();
+    stroked.style_mut().unwrap().stroke = Some(INK);
+    let mut faded = white_paper();
+    faded.style_mut().unwrap().fading = Some(Fading::Side {
+        side: Side::North,
+        angle: 0.,
+    });
+    for background in [partial, stroked, faded] {
+        assert_ne!(render(&[background, diagonal.clone()]).unwrap(), bare);
+    }
+}
+
+#[test]
+fn a_faded_orthogonal_path_uses_dots_instead_of_line_characters() {
+    let mut wire = Item::Line {
+        pts: vec![P::new(0., 2.), P::new(14., 2.), P::new(14., 10.)],
+        closed: false,
+        style: Style {
+            width: 2.,
+            stroke: Some(INK),
+            ..Style::default()
+        },
+    };
+    assert!(render(std::slice::from_ref(&wire)).unwrap().contains('─'));
+    wire.style_mut().unwrap().fading = Some(Fading::Side {
+        side: Side::East,
+        angle: 0.,
+    });
+    let out = render(&[wire]).unwrap();
+    assert!(out.chars().any(|c| ('⠁'..='⣿').contains(&c)), "{out}");
+    assert!(!out.contains(['─', '│']));
 }
