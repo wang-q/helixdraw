@@ -1841,4 +1841,167 @@ mod tests {
         assert!(slice(&path, 2., 2.).is_none());
         assert!(slice(&path, f32::NAN, total).is_none());
     }
+
+    #[test]
+    fn resolving_compound_paths_closes_each_run_without_measuring_the_jump() {
+        use crate::ir::{Style, Subpath};
+        let style = Style::default();
+        let (a, b, c) = (P::new(1., 1.), P::new(4., 1.), P::new(4., 5.));
+        let (p, q) = (P::new(91., 3.), P::new(96., 3.));
+        let triangle = resolve(&Item::Line {
+            pts: vec![a, b, c],
+            closed: true,
+            style: style.clone(),
+        })
+        .unwrap();
+        let curve = resolve(&Item::Curve {
+            p0: p,
+            c1: p,
+            c2: q,
+            p3: q,
+            style: style.clone(),
+        })
+        .unwrap();
+        let run = Subpath::new(a, vec![IrSeg::Line(b), IrSeg::Line(c)], true);
+        let path = |subpaths| {
+            resolve(&Item::Path {
+                subpaths,
+                style: style.clone(),
+            })
+            .unwrap()
+        };
+        let single = path(vec![run.clone()]);
+        assert!(single.closed);
+        assert_eq!(single.segs, triangle.segs);
+        assert_eq!(length(&single), 12.);
+        let both = path(vec![
+            run,
+            Subpath::new(
+                p,
+                vec![IrSeg::Curve {
+                    c1: p,
+                    c2: q,
+                    to: q,
+                }],
+                false,
+            ),
+        ]);
+        assert!(!both.closed);
+        assert_eq!(both.segs[2], Seg::Line { a: c, b: a });
+        assert_eq!(both.segs[3..], curve.segs);
+        assert_eq!(length(&both), 17.);
+        assert_eq!(at_distance(&both, 12.).unwrap().p, a);
+        assert_eq!(at(&both, 1.).unwrap().p, q);
+        assert!(path(vec![]).segs.is_empty());
+        assert!(
+            resolve(&Item::Point {
+                pos: a,
+                name: String::new(),
+                dot: true,
+                style
+            })
+            .is_none()
+        );
+    }
+
+    #[test]
+    fn resolving_clockwise_arcs_keeps_the_inner_wedge_edge_counterclockwise() {
+        let center = P::new(1., 2.);
+        let arc = resolve(&Item::Arc {
+            center,
+            r: 6.,
+            from: 90.,
+            to: 0.,
+            style: Default::default(),
+        })
+        .unwrap();
+        let wedge = resolve(&Item::Wedge {
+            center,
+            outer: 6.,
+            inner: 2.,
+            from: 90.,
+            to: 0.,
+            style: Default::default(),
+        })
+        .unwrap();
+        assert!(!arc.closed && wedge.closed);
+        assert_eq!(wedge.segs[0], arc.segs[0]);
+        assert_eq!(
+            wedge.segs[1],
+            Seg::Line {
+                a: P::new(7., 2.),
+                b: P::new(3., 2.)
+            }
+        );
+        assert_eq!(eval(&wedge.segs[2], 0.).1, (0., 1.));
+        assert!((length(&wedge) - (4. * std::f32::consts::PI + 8.)).abs() < 1e-5);
+        assert!(
+            dist(
+                at_distance(&wedge, length(&wedge) - 2.).unwrap().p,
+                P::new(1., 6.)
+            ) < 1e-5
+        );
+    }
+
+    #[test]
+    fn resolving_rectangles_limits_rounding_to_the_shorter_half_side() {
+        let rect = |radius| {
+            resolve(&Item::Rect {
+                min: P::new(-2., 1.),
+                max: P::new(8., 5.),
+                radius,
+                style: Default::default(),
+            })
+            .unwrap()
+        };
+        let square = rect(0.);
+        assert_eq!(length(&square), 28.);
+        assert_eq!(at_distance(&square, 26.).unwrap().p, P::new(-2., 3.));
+        let capsule = rect(20.);
+        assert_eq!(capsule.segs, rect(2.).segs);
+        assert!((length(&capsule) - (12. + 4. * std::f32::consts::PI)).abs() < 1e-5);
+        for (shape, count) in [(square, 3), (capsule, 7)] {
+            assert!(shape.closed);
+            assert_eq!(shape.segs.len(), count);
+            for pair in shape.segs.windows(2) {
+                assert!(dist(eval(&pair[0], 1.).0, eval(&pair[1], 0.).0) < 1e-5);
+            }
+        }
+    }
+
+    #[test]
+    fn resolving_a_circle_and_an_ellipse_visits_the_four_poles_in_order() {
+        let center = P::new(2., -3.);
+        for (item, ry) in [
+            (
+                Item::Circle {
+                    center,
+                    r: 8.,
+                    style: Default::default(),
+                },
+                8.,
+            ),
+            (
+                Item::Ellipse {
+                    center,
+                    rx: 8.,
+                    ry: 3.,
+                    style: Default::default(),
+                },
+                3.,
+            ),
+        ] {
+            let path = resolve(&item).unwrap();
+            assert!(path.closed);
+            for (i, (x, y)) in [(8., 0.), (0., ry), (-8., 0.), (0., -ry), (8., 0.)]
+                .into_iter()
+                .enumerate()
+            {
+                let hit = at(&path, i as f32 / 4.).unwrap();
+                assert!(dist(hit.p, center.shifted(x, y)) < 1e-4);
+                assert!((x * hit.tangent.0 + y * hit.tangent.1).abs() < 1e-4);
+                assert!(x * hit.tangent.1 - y * hit.tangent.0 > 0.);
+            }
+        }
+    }
 }
