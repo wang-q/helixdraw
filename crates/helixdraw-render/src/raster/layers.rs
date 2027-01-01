@@ -56,23 +56,33 @@ pub enum Layer<'a> {
     Image(&'a Raster),
     /// Composite into transparent pixels first, then apply opacity once.
     Group {
+        /// Opacity of the composite, from 0 (transparent) to 1 (opaque).
         opacity: f32,
+        /// Child layers in paint order, starting with a transparent background.
         layers: &'a [Layer<'a>],
     },
     /// Ordinary IR, including nested clips.
     Items(&'a [Item]),
     /// Unpremultiplied RGBA8 rows, top first, sampled by nearest neighbour.
     Raster {
+        /// Target rectangle in logical pixels, with the first row at `bounds.max.y`.
         bounds: Bounds,
+        /// Source pixels per row, independent of the target width.
         width: u32,
+        /// Number of source rows.
         height: u32,
+        /// Exactly `4 * width * height` bytes, with no padding between rows.
         rgba: &'a [u8],
     },
     /// Filled circles in input order with an optional rectangular clip.
     Points {
+        /// Center of each disk in figure coordinates.
         centers: &'a [P],
+        /// Positive radius shared by all disks, in logical pixels.
         radius: f32,
+        /// Fill applied to each disk, including overlaps.
         color: Rgba,
+        /// Limit the painted portions of the disks to this rectangle.
         clip: Option<Bounds>,
     },
 }

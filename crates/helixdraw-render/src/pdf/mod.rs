@@ -42,8 +42,11 @@ const PT: f32 = 72.0 / 2.54 / 60.0;
 /// Optional fields of the PDF document information dictionary.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct PdfMetadata<'a> {
+    /// Document title shown by PDF readers, independent of the page contents.
     pub title: Option<&'a str>,
+    /// Creator of the document, stored in the PDF `/Author` entry.
     pub author: Option<&'a str>,
+    /// Description of the document as a whole. See [`PdfPage::alt`] for a single figure.
     pub subject: Option<&'a str>,
 }
 
@@ -85,9 +88,13 @@ fn check_alt(alt: Option<&str>) -> Result<(), String> {
 
 /// A borrowed page with an optional whole-figure description.
 pub struct PdfPage<'a> {
+    /// Vector items, frame and font. The frame determines the page size.
     pub figure: Drawing<'a>,
+    /// Nonblank description for assistive readers. `None` leaves this page untagged.
     pub alt: Option<&'a str>,
     #[cfg(feature = "png")]
+    /// Insert each raster before its zero-based item index. Use `figure.items.len()`
+    /// to overlay all items. A larger index is an error.
     pub images: &'a [(usize, &'a super::raster::Raster)],
 }
 impl<'a> PdfPage<'a> {

@@ -8,10 +8,16 @@ use std::fmt::Write;
 use tiny_skia::{Pixmap, Transform};
 
 #[derive(Clone, Copy, Debug)]
+/// Size and encoding of a terminal preview. The default is an 80 × 24 grid
+/// with Unicode lines and braille cells, without color escapes.
 pub struct Options {
+    /// Number of character cells per row. See [`dimensions`] for grid limits.
     pub cols: u16,
+    /// Number of rows. Each cell samples four vertical dots.
     pub rows: u16,
+    /// Use ASCII geometry and reject labels containing non-ASCII characters.
     pub ascii: bool,
+    /// Emit ANSI true-color foreground escapes for visible cells.
     pub color: bool,
 }
 impl Default for Options {

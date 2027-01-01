@@ -2,6 +2,7 @@
 
 ## Unreleased - ReleaseDate
 
+- Document PDF page layers, image sampling and terminal options in the API.
 - Report line coverage per library and attach annotated sources to the
   GitHub Actions run.
 - Validate the manual on pushes and pull requests. Keep Pages deployment
