@@ -446,3 +446,41 @@ fn internal_nodes_and_explicit_gaps_preserve_the_unary_minus() {
     }
     assert!((sign.width - plain.width - 3. / 18.).abs() < 1e-8);
 }
+
+#[test]
+fn typed_atoms_and_explicit_classes_put_the_same_space_between_digits() {
+    use helixdraw_typeset::node::AtomFamily::*;
+    let measure = |item| {
+        let list =
+            prepare(&[ord('1'), item, ord('2')], BLACK, MathStyle::Display).unwrap();
+        (glyph(&list, 'x').0, glyph(&list, '2').0)
+    };
+    let first = draw(ord('1')).width;
+    let middle = draw(ord('x')).width;
+    for (family, tag, left, right) in [
+        (Bin, "mbin", 4., 4.),
+        (Rel, "mrel", 5., 5.),
+        (Inner, "minner", 3., 3.),
+        (Punct, "mpunct", 0., 3.),
+        (Open, "mopen", 0., 0.),
+        (Close, "mclose", 0., 0.),
+    ] {
+        let atom = Node::Atom {
+            mode: Mode::Math,
+            family,
+            glyph: Glyph::new('x'),
+        };
+        let wrapper = Node::MClass {
+            mclass: tag.into(),
+            body: vec![ord('x')],
+        };
+        let (x, next) = measure(wrapper);
+        assert!((x - first - left / 18.).abs() < 1e-8, "{tag}");
+        assert!((next - x - middle - right / 18.).abs() < 1e-8, "{tag}");
+        let typed = measure(atom);
+        assert!(
+            (typed.0 - x).abs() < 1e-8 && (typed.1 - next).abs() < 1e-8,
+            "{tag}"
+        );
+    }
+}

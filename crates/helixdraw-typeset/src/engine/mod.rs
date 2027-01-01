@@ -851,4 +851,69 @@ mod tests {
         assert_eq!(plain.width, relaxed.width);
         assert_eq!(node_math_class(&Node::Internal {}), None);
     }
+
+    #[test]
+    fn alignment_caps_only_the_gaps_next_to_relations() {
+        use AtomFamily::*;
+        let atom = |family, ch| Node::Atom {
+            family,
+            glyph: Glyph::new(ch),
+            mode: Mode::Math,
+        };
+        let nodes = [
+            atom(Open, '('),
+            ord('1'),
+            atom(Bin, '+'),
+            ord('2'),
+            atom(Close, ')'),
+            atom(Rel, '='),
+            ord('3'),
+            atom(Punct, ','),
+            atom(Inner, 'x'),
+        ];
+        let width = |cap| {
+            layout(
+                &nodes,
+                &PublicLayoutOptions {
+                    align_relation_spacing: cap,
+                    ..Default::default()
+                },
+            )
+            .width
+        };
+        // Two 4mu binary gaps and one 3mu punctuation gap remain at a zero cap.
+        let ink: f64 = nodes
+            .iter()
+            .map(|node| layout_node(node, &LayoutOptions::default()).width)
+            .sum();
+        assert!((width(Some(0.)) - ink - 11. / 18.).abs() < 1e-8);
+        assert!((width(None) - width(Some(1.)) - 8. / 18.).abs() < 1e-8);
+        assert_eq!(width(Some(10.)), width(None));
+    }
+
+    #[test]
+    fn explicit_classes_and_fixed_fences_preserve_the_body_and_set_its_spacing() {
+        for (tag, class) in [
+            ("mopen", MathClass::Open),
+            ("mclose", MathClass::Close),
+            ("mrel", MathClass::Rel),
+        ] {
+            let delim = Node::DelimSizing {
+                size: 1,
+                delim: "|".into(),
+                mclass: tag.into(),
+            };
+            let wrapper = Node::MClass {
+                mclass: tag.into(),
+                body: vec![delim.clone()],
+            };
+            let opts = LayoutOptions::default();
+            assert_eq!(node_math_class(&delim), Some(class));
+            assert_eq!(node_math_class(&wrapper), Some(class));
+            assert_eq!(
+                layout_node(&delim, &opts).width,
+                layout_node(&wrapper, &opts).width
+            );
+        }
+    }
 }
