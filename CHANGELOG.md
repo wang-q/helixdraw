@@ -2,6 +2,8 @@
 
 ## Unreleased - ReleaseDate
 
+- Keep letters at their original positions under multi-character cancellation
+  strokes.
 - Place root indices relative to the start of the radical box so wide indices
   stay clear of the radicand.
 - Keep the original glyph and spacing of simulated bold operators while

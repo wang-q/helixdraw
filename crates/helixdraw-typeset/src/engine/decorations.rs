@@ -200,11 +200,11 @@ fn layout_cancel(label: &str, body: &Node, options: &LayoutOptions) -> LayoutBox
         _ => vec![],
     };
 
-    let line_w = w + 2.0 * h_pad;
+    // The stroke extends past both edges without advancing the body.
     let line_h = h + v_pad;
     let line_d = d + v_pad;
     let line_box = LayoutBox {
-        width: line_w,
+        width: 0.0,
         height: line_h,
         depth: line_d,
         content: BoxContent::Outline {
@@ -214,14 +214,11 @@ fn layout_cancel(label: &str, body: &Node, options: &LayoutOptions) -> LayoutBox
         color: options.color,
     };
 
-    // For multi-char the body is inset by h_pad from the line-box's left edge.
-    let body_kern = -(line_w - h_pad);
-    let body_shifted = make_hbox(vec![LayoutBox::new_kern(body_kern), inner]);
     LayoutBox {
         width: w,
         height: h,
         depth: d,
-        content: BoxContent::HBox(vec![line_box, body_shifted]),
+        content: BoxContent::HBox(vec![line_box, inner]),
         color: options.color,
     }
 }
@@ -401,5 +398,93 @@ pub(super) fn layout_underline(body: &Node, options: &LayoutOptions) -> LayoutBo
             offset: rule.line_center_offset,
         },
         color: options.color,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    use crate::tests::{endpoint_bounds, group, ord};
+
+    #[test]
+    fn styling_a_single_letter_preserves_the_vertical_cancel_padding() {
+        let opts = LayoutOptions::default();
+        let styled = Node::Styling {
+            style: StyleStr::Text,
+            body: vec![group("g")],
+        };
+        assert!(is_single_char_body(&styled));
+        assert!(!is_single_char_body(&group("gg")));
+        let result = layout_cancel(r"\cancel", &styled, &opts);
+        let BoxContent::HBox(parts) = result.content else {
+            panic!()
+        };
+        let BoxContent::Outline { commands, .. } = &parts[0].content else {
+            panic!()
+        };
+        assert_eq!(parts[0].width, 0.);
+        assert_eq!(
+            endpoint_bounds(commands),
+            [0., -result.height - 0.2, result.width, result.depth + 0.2]
+        );
+    }
+
+    #[test]
+    fn a_font_override_changes_only_the_argument_of_a_negation() {
+        let opts = LayoutOptions::default();
+        for result in [
+            layout_centernot(&ord('='), &opts, Some(FontId::MainBold)),
+            layout_slashed(&ord('A'), &opts, Some(FontId::MainBold)),
+        ] {
+            let BoxContent::HBox(parts) = result.content else {
+                panic!()
+            };
+            assert!(matches!(
+                parts[3].content,
+                BoxContent::Glyph {
+                    font_id: FontId::MainBold,
+                    ..
+                }
+            ));
+            let mark = match &parts[1].content {
+                BoxContent::RaiseBox { body, .. } => body.as_ref(),
+                _ => &parts[1],
+            };
+            assert!(matches!(
+                mark.content,
+                BoxContent::Glyph {
+                    font_id: FontId::MainRegular,
+                    ..
+                }
+            ));
+            assert!(
+                (parts.iter().map(|p| p.width).sum::<f64>() - result.width).abs() < 1e-9
+            );
+        }
+    }
+
+    #[test]
+    fn overline_and_underline_track_the_rule_thickness_at_each_size() {
+        for style in [
+            MathStyle::Display,
+            MathStyle::Script,
+            MathStyle::ScriptScript,
+        ] {
+            let opts = LayoutOptions::default().with_style(style);
+            let over = RuleGeometry::overline(&opts);
+            let under = RuleGeometry::underline(&opts);
+            let rule = opts.metrics().default_rule_thickness;
+            assert_eq!(over.thickness, rule);
+            assert_eq!(under.thickness, rule);
+            assert_eq!(
+                (over.line_center_offset, over.total_extent),
+                (3.5 * rule, 5. * rule)
+            );
+            assert_eq!(
+                (under.line_center_offset, under.total_extent),
+                (4. * rule, 4.5 * rule)
+            );
+        }
     }
 }
