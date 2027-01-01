@@ -2,6 +2,7 @@
 import hashlib
 import json
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import tarfile
@@ -78,6 +79,49 @@ def check_contents(packages):
             raise SystemExit(f"Incorrect font or notice in {file}")
 
 
+def examples(document):
+    content = document.read_text(encoding="utf-8")
+    blocks = re.findall(r"^```rust\n(.*?)^```$", content, re.MULTILINE | re.DOTALL)
+    if not blocks or len(blocks) != content.count("```rust\n"):
+        raise SystemExit(f"Missing or incomplete Rust examples in {document}")
+    return blocks
+
+
+def check_consumers(root, target):
+    # Each client can import only the packages that its guide tells users to add.
+    paths = {name: f"../{root.name}/crates/{name}" for name in SIBLINGS["helixdraw"]}
+    patches = "".join(f'{name} = {{ path = "{path}" }}\n' for name, path in paths.items())
+    paths["helixdraw"] = f"../{root.name}"
+    for name, path in sorted(paths.items()):
+        client = root.parent / f"using-{name}"
+        (client / "src/bin").mkdir(parents=True)
+        dependencies = [name]
+        if name == "helixdraw-typeset":
+            dependencies.append("helixdraw-ir")
+        manifest = (
+            f'[package]\nname = "using-{name}"\nedition = "2024"\n'
+            '[workspace]\n[dependencies]\n'
+            + "".join(f'{dep} = {{ path = "{paths[dep]}" }}\n' for dep in dependencies)
+            + '[patch.crates-io]\n' + patches
+        )
+        (client / "Cargo.toml").write_text(manifest, encoding="utf-8")
+        shutil.copyfile(ROOT / "Cargo.lock", client / "Cargo.lock")
+        documents = [client / path / "README.md"]
+        if name == "helixdraw":
+            documents.extend(root / "docs" / f"{guide}.md"
+                             for guide in ("DRAWING", "TYPESETTING", "OUTPUT", "RASTER"))
+        for document in documents:
+            for index, code in enumerate(examples(document), 1):
+                binary = f"{document.stem.lower()}_{index}"
+                print(f"Running {name}/{document.name} example {index}", flush=True)
+                (client / f"src/bin/{binary}.rs").write_text(code, encoding="utf-8")
+                cargo = ["cargo", "run", "--offline", "--quiet", "--target-dir", str(target),
+                         "--bin", binary]
+                if document.name == "RASTER.md":
+                    cargo.extend(["--features", "helixdraw/png"])
+                subprocess.run(cargo, cwd=client, check=True, stdout=subprocess.DEVNULL)
+
+
 def main():
     metadata = json.loads(subprocess.check_output(
         ["cargo", "metadata", "--locked", "--no-deps", "--format-version", "1"], cwd=ROOT,
@@ -115,6 +159,7 @@ def main():
              "--target-dir", str(Path(tmp) / "target")],
             cwd=root, check=True,
         )
+        check_consumers(root, Path(tmp) / "target")
 
 
 if __name__ == "__main__":

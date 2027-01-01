@@ -2,6 +2,8 @@
 
 ## Unreleased - ReleaseDate
 
+- Run the README and guide examples in independent Cargo projects that
+  consume the unpacked crates offline.
 - Check original manifests, release notes and sibling archive checksums
   before replacing registry packages with local paths.
 - Check direct workspace dependencies and exact sibling versions in addition
