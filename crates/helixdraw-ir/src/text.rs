@@ -52,7 +52,7 @@ impl Item {
         let bounds = measure.bounds(pos, anchor);
         Some(TextPlacement {
             origin: P::new(bounds.min.x, pos.y),
-            center: P::new((bounds.min.x + bounds.max.x) * 0.5, pos.y + measure.half),
+            center: P::new(bounds.min.x.midpoint(bounds.max.x), pos.y + measure.half),
             bounds,
             width,
             gap,
@@ -134,5 +134,22 @@ mod tests {
                 .text_placement(Font::builtin())
                 .is_none()
         );
+    }
+
+    #[test]
+    fn a_large_finite_text_box_keeps_its_rotation_center() {
+        let mut item = label("AB");
+        let Item::Text {
+            pos, text_length, ..
+        } = &mut item
+        else {
+            unreachable!()
+        };
+        pos.x = 2.4e38;
+        *text_length = Some(4e37);
+        let placed = item.text_placement(Font::builtin()).unwrap();
+        assert!(placed.bounds.is_finite());
+        assert!(placed.center.is_finite());
+        assert!((placed.center.x / 1e38 - 2.2).abs() < 1e-5);
     }
 }

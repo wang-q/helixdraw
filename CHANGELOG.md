@@ -2,6 +2,8 @@
 
 ## Unreleased - ReleaseDate
 
+- Keep text and bounding-box rotation centers finite when adding the two edges
+  would overflow.
 - Reject oversized arrow stacks in checked bounds and fallible writers before
   indexing their tip storage.
 - Emit one circle contact at a line tangency, including at a segment endpoint.

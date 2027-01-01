@@ -18,7 +18,7 @@ pub fn turned(b: Bounds, degrees: f32) -> Bounds {
     if degrees == 0.0 {
         return b;
     }
-    let middle = P::new((b.min.x + b.max.x) * 0.5, (b.min.y + b.max.y) * 0.5);
+    let middle = P::new(b.min.x.midpoint(b.max.x), b.min.y.midpoint(b.max.y));
     turned_about(b, degrees, middle)
 }
 
@@ -428,5 +428,19 @@ mod tests {
         assert!((r.min.x + 1.).abs() < 1e-5 && (r.min.y - 2.).abs() < 1e-5);
         assert!((r.max.x - 1.).abs() < 1e-5 && (r.max.y - 8.).abs() < 1e-5);
         assert_eq!(turned(b, 0.), b);
+    }
+
+    #[test]
+    fn a_turn_does_not_overflow_when_both_edges_are_far_from_the_origin() {
+        let b = Bounds {
+            min: P::new(2e38, 0.),
+            max: P::new(2.4e38, 2e37),
+        };
+        let r = turned(b, 90.);
+        assert!(r.is_finite(), "{r:?}");
+        assert!((r.min.x / 1e38 - 2.1).abs() < 1e-5);
+        assert!((r.max.x / 1e38 - 2.3).abs() < 1e-5);
+        assert!((r.min.y / 1e37 + 1.).abs() < 1e-5);
+        assert!((r.max.y / 1e37 - 3.).abs() < 1e-5);
     }
 }
