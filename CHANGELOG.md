@@ -2,6 +2,8 @@
 
 ## Unreleased - ReleaseDate
 
+- Document how to publish the five crates under one tag and resume an
+  interrupted upload without repeating completed steps.
 - Build API pages in dependency order and reject unresolved Rust paths in
   links to re-exported items.
 - Run build and documentation checks once per Dependabot pull request.

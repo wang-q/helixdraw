@@ -222,6 +222,67 @@ Rust 代码块原样保存成独立程序，逐一运行。根包示例只依赖
 Cargo 可能复用同一临时注册表先前解开的源码。把 `CARGO_TARGET_DIR` 指向一个新的空目录，
 在同一环境中重新运行上面两条命令。
 
+## 发布与恢复
+
+五个包共用一个版本和一个 `vX.Y.Z` 标签。维护者在干净的 `main` 上完成[本地核对](#本地核对)和
+[归档检查](#归档与版本)，确认已安装 `cargo-release`，有仓库推送权限和 crates.io 发布权限。
+第一次从这台机器上传时，先用 `cargo login` 登录 crates.io。
+
+### 确定版本和标签
+
+先预演版本变更。下面以 `minor` 为例，后续发布可按实际变更改用 `patch` 或指定版本号。
+
+```sh
+cargo release --workspace minor
+```
+
+核对五个包的新版本、四条精确依赖、更新记录和待推送的唯一标签。
+预演中可能出现 `Publishing` 汇总行，可用 `cargo release config` 确认 `publish = false`。
+维护者确认后，使用相同的版本参数执行。此步更新清单、锁文件和更新记录，提交并推送分支与标签。
+
+```sh
+cargo release --workspace minor --execute
+```
+
+在发布提交上确认远端标签。带注释的标签以末尾有 `^{}` 的那行与 `HEAD` 比对。
+
+```sh
+tag=$(git describe --tags --exact-match --match 'v[0-9]*' HEAD)
+git rev-parse HEAD
+git ls-remote --exit-code --tags origin "refs/tags/$tag" "refs/tags/$tag^{}"
+```
+
+若推送中断，先核对本地提交、标签和远端状态。确认只缺推送时，用 `git push --atomic origin main "$tag"`
+补齐。若同名标签指向不同提交，先排查差异，保留原标签。
+
+### 上传到 crates.io
+
+在同一份干净的发布提交上预演上传。Cargo 先将整批包放进临时注册表，逐一验证包间依赖。
+确认五个包都通过后，再运行第二条命令。Cargo 按依赖顺序上传，根包 `helixdraw` 最后上传。
+
+```sh
+cargo publish --workspace --locked --dry-run
+cargo publish --workspace --locked
+```
+
+### 上传中断时
+
+一次上传可能只完成了部分包。先在 crates.io 逐个核对
+[`helixdraw-ir`](https://crates.io/crates/helixdraw-ir)、
+[`helixdraw-geometry`](https://crates.io/crates/helixdraw-geometry)、
+[`helixdraw-typeset`](https://crates.io/crates/helixdraw-typeset)、
+[`helixdraw-render`](https://crates.io/crates/helixdraw-render) 和
+[`helixdraw`](https://crates.io/crates/helixdraw) 的目标版本。遇到超时或索引尚未同步，稍后再查。
+
+回到原标签对应的干净提交。五个包都缺时，重跑整批上传。若只缺写出包和根包，可一起补发。
+
+```sh
+cargo publish --locked -p helixdraw-render -p helixdraw
+```
+
+仅因断网中断时，保留原版本和标签，跳过已经上传的包。若已发布的内容需要更改，
+由维护者确定新版本，按同一流程发布整批包。
+
 ## 字体
 
 [内置字体](../crates/helixdraw-ir/assets/fonts)随 `helixdraw-ir` 分发。
