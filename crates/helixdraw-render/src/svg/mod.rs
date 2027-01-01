@@ -1739,6 +1739,61 @@ mod tests {
     }
 
     #[test]
+    fn pattern_edges_repeat_dots_and_staggered_brick_joints() {
+        let dots = pattern_def("pat", Tile::Dots, RED);
+        assert!(dots.contains(r#"width="6.33" height="6.33""#));
+        for x in ["0", "6.33"] {
+            for y in ["0", "6.33"] {
+                let corner = format!(r#"cx="{x}" cy="{y}" r="1.05""#);
+                assert_eq!(dots.matches(&corner).count(), 1, "{dots}");
+            }
+        }
+
+        let bricks = pattern_def("pat", Tile::Bricks, RED);
+        assert!(bricks.contains(r#"width="24" height="24""#));
+        // Four copies, each with two beds and three staggered joints.
+        for segment in [
+            "M 0 18 L 24 18",
+            "M 0 6 L 24 6",
+            "M 6 24 L 6 18",
+            "M 18 18 L 18 6",
+            "M 6 6 L 6 0",
+        ] {
+            assert_eq!(bricks.matches(segment).count(), 4, "{bricks}");
+        }
+        assert_eq!(bricks.matches(r#"stroke-width="1.69""#).count(), 4);
+        assert_eq!(bricks.matches(r#"fill="none""#).count(), 4);
+    }
+
+    #[test]
+    fn pattern_star_points_up_in_the_reflected_three_mm_cell() {
+        let star = pattern_def("pat", Tile::Stars, RED);
+        assert!(star.contains(r#"width="18" height="18""#));
+        assert_eq!(star.matches("L ").count(), 4);
+        // The upper point (6, 12) becomes (6, 6) in SVG.
+        assert!(star.contains("L 6 6L ") && star.contains(" Z\""), "{star}");
+    }
+
+    #[test]
+    fn pattern_colors_keep_their_order_and_take_the_supplied_alpha() {
+        let bands = pattern_def("pat", Tile::LinesLightBlue, BLUE);
+        assert!(bands.contains(r#"width="210.88" height="8.44""#));
+        assert_eq!(bands.matches("#e6e6ff80").count(), 2);
+        assert_eq!(bands.matches("#d9d9ff80").count(), 2);
+
+        let steel = pattern_def("pat", Tile::DotsLightSteelBlue, RED);
+        assert!(steel.contains(r#"width="16.87" height="16.87""#));
+        let background = steel
+            .find(r##"<rect x="0" y="0" width="16.87" height="16.87" fill="#afc3dd""##)
+            .unwrap();
+        let light = steel.find("#eeeff1").unwrap();
+        let dark = steel.find("#8a919a").unwrap();
+        assert!(background < light && light < dark);
+        assert_eq!(steel.matches("#eeeff1").count(), 2);
+        assert_eq!(steel.matches("#8a919a").count(), 2);
+    }
+
+    #[test]
     fn pattern_tiles_keep_boundary_copies_and_use_their_own_backgrounds() {
         let mut defs = String::new();
         for (i, (tile, element, count)) in [
