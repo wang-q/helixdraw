@@ -162,3 +162,95 @@ fn two_curved_stacks_match_separate_endpoint_lookups() {
     }
     assert!(iter.next().is_none());
 }
+
+fn spec(kind: helixdraw_ir::TipKind) -> tips::TipSpec {
+    tips::TipSpec {
+        kind,
+        length: None,
+        width: None,
+        inset: None,
+        angle: None,
+        side: None,
+        line: None,
+        sep: None,
+        fill: TipFill::Ink,
+        ink: None,
+        scale: (1., 1.),
+        slant: 0.,
+        arc: None,
+        reversed: false,
+        harpoon: false,
+        swap: false,
+        cap: None,
+        join: None,
+        mode: None,
+    }
+}
+
+#[test]
+fn resolving_each_default_tip_preserves_its_contour_and_paint() {
+    use helixdraw_ir::TipKind::*;
+    use tips::Placed;
+    let font = Font::builtin();
+    for (kind, commands) in [
+        (To, "MCC"),
+        (Stealth, "MLLLZ"),
+        (Latex, "MCCZ"),
+        (Triangle, "MLLZ"),
+        (Kite, "MLLLZ"),
+        (Bar, "ML"),
+        (Circle, "MCCCCZ"),
+        (Bracket, "MLMLML"),
+        (Hook, "MCCCC"),
+        (Space, ""),
+        (Implies, "MCC"),
+        (ClassicalRight, "MCC"),
+        (CmRight, "MCC"),
+        (ButtCap, "MLLLZ"),
+        (RoundCap, "MLCCLZ"),
+        (TriangleCap, "MLLLLZ"),
+        (FastRound, "MLCCLCCZ"),
+        (FastTriangle, "MLLLLLZ"),
+    ] {
+        let mut stack = tips::ArrowSpec::default();
+        tips::push(&mut stack, Arrow::End, spec(kind), None).unwrap();
+        let mut style = Style {
+            stroke: Some(palette::text()),
+            width: 2.,
+            ..Default::default()
+        };
+        (style.arrow, style.heads) = tips::resolve(&stack, &style).unwrap();
+        assert_eq!(style.arrow, Arrow::End);
+        let item = line(P::new(-41., 7.), P::new(42., 7.), style.clone());
+        let path = geom::resolve(&item).unwrap();
+        let heads = tips::arrowheads(&path, &style).collect::<Vec<_>>();
+        let bounds =
+            helixdraw_geometry::bounds::bounds_with_arrowheads(&item, font, &heads)
+                .unwrap();
+        assert_eq!(bounds_of(&[item], font), Some(bounds));
+        assert!(
+            bounds.is_finite() && bounds.min.x <= -41. && bounds.max.x >= 42.,
+            "{kind:?} {bounds:?}"
+        );
+        if kind == Space {
+            assert!(heads.is_empty());
+            continue;
+        }
+        let [head] = heads.as_slice() else {
+            panic!("expected one {kind:?}")
+        };
+        let shape: String = head
+            .commands
+            .iter()
+            .map(|c| match c {
+                Placed::Move(_) => 'M',
+                Placed::Line(_) => 'L',
+                Placed::Curve(..) => 'C',
+                Placed::Close => 'Z',
+            })
+            .collect();
+        assert_eq!(shape, commands, "{kind:?}");
+        assert_eq!(head.fill.is_some(), commands.ends_with('Z'), "{kind:?}");
+        assert_eq!(head.stroke.is_some(), !commands.ends_with('Z'), "{kind:?}");
+    }
+}
