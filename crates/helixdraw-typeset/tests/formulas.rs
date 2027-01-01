@@ -557,3 +557,51 @@ fn integral_limits_follow_the_slant_in_display_and_move_to_the_side_inline() {
     assert!(sup.x > top.x && sub.x > bottom.x);
     assert!(sup.y < top.y && sub.y > bottom.y);
 }
+
+#[test]
+fn the_radicand_height_selects_an_embedded_root_with_room_for_its_bar() {
+    use FontId::*;
+    use Measurement::Em;
+    for (height, expected) in [
+        (0.5, MainRegular),
+        (0.95, Size1Regular),
+        (1.3, Size2Regular),
+        (1.9, Size3Regular),
+        (2.5, Size4Regular),
+    ] {
+        let list = draw(Node::Sqrt {
+            index: None,
+            body: Box::new(Node::Rule {
+                width: Em(1.),
+                height: Em(height),
+                shift: None,
+            }),
+        });
+        let [
+            MathDraw::Glyph {
+                font, char_code, ..
+            },
+            MathDraw::Line {
+                x,
+                y,
+                width,
+                thickness,
+                ..
+            },
+            MathDraw::Line {
+                x: body,
+                y: center,
+                thickness: h,
+                ..
+            },
+        ] = list.items[..]
+        else {
+            panic!("missing root or bar")
+        };
+        assert_eq!((font, char_code), (expected, '√' as u32));
+        assert!(font.glyph_bounds(char_code).is_some());
+        assert_eq!((x, width, h), (body, 1., height));
+        assert!(y + thickness / 2. < center - h / 2.);
+        assert!((x + width - list.width).abs() < 1e-9);
+    }
+}
