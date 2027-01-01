@@ -1240,7 +1240,10 @@ fn stroke_attrs(attrs: &mut String, style: &Stroke, fmt: fn(f32) -> String) {
         // negated: TikZ's 10pt and SVG's 10 put the same 10-length first
         // dash on the path.
         if style.dashphase != 0.0 {
-            attrs.push_str(&format!(" stroke-dashoffset=\"{}\"", fmt(style.dashphase)));
+            attrs.push_str(&format!(
+                " stroke-dashoffset=\"{}\"",
+                length(style.dashphase)
+            ));
         }
     }
     line_ends(attrs, style, fmt);
@@ -1582,5 +1585,42 @@ mod tests {
                 .unwrap_err()
                 .contains("empty")
         );
+    }
+
+    #[test]
+    fn the_double_stroke_keeps_a_subpixel_phase_in_both_passes() {
+        let style = Style {
+            stroke: Some(Rgba::rgb(1., 0., 0.)),
+            fill: Some(Paint::Solid(Rgba::rgb(0., 1., 0.))),
+            fillrule: FillRule::EvenOdd,
+            width: 0.001,
+            core: Some(0.002),
+            double: Some(Rgba::rgb(0., 0., 1.)),
+            dash: crate::ir::Dash::of(&[0.002, 0.003]),
+            dashphase: -0.001,
+            cap: Cap::Rect,
+            join: Join::Bevel,
+            ..Style::default()
+        };
+        let mut out = String::new();
+        put(
+            &mut out,
+            "path",
+            r#"d="M1 1L2 2""#,
+            &style,
+            &mut String::new(),
+        );
+        let passes = out.lines().collect::<Vec<_>>();
+        assert_eq!(passes.len(), 2);
+        assert!(passes[0].contains(r##"fill="#00ff00" fill-rule="evenodd" stroke="#ff0000" stroke-width="0.004""##));
+        assert!(
+            passes[1].contains(r##"fill="none" stroke="#0000ff" stroke-width="0.002""##)
+        );
+        for pass in passes {
+            assert!(pass.contains(
+                r#"stroke-dasharray="0.002 0.003" stroke-dashoffset="-0.001""#
+            ));
+            assert!(pass.contains(r#"stroke-linecap="square" stroke-linejoin="bevel""#));
+        }
     }
 }

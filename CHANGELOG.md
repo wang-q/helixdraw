@@ -2,6 +2,7 @@
 
 ## Unreleased - ReleaseDate
 
+- Keep small positive and negative SVG dash offsets from rounding to zero.
 - Split intersecting convex faces in the correct drawing order even if the
   first vertex repeats.
 - Reject non-finite terminal label sizes and target lengths before cell

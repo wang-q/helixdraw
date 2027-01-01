@@ -266,3 +266,27 @@ fn a_faded_curve_keeps_both_arrowheads_inside_one_mask() {
     assert!(masked.contains(r##"fill="#0000ff80""##));
     assert!(p.contains("/S /Luminosity") && p.contains("/ca 0.5"));
 }
+
+#[test]
+fn a_small_nonzero_phase_is_preserved_at_the_same_precision_as_the_dash() {
+    for phase in [-0.001, 0.001] {
+        let item = Item::Line {
+            pts: vec![P::new(0., 0.), P::new(1., 0.)],
+            closed: false,
+            style: Style {
+                stroke: Some(RED),
+                width: 0.002,
+                dash: Dash::of(&[0.003, 0.004]),
+                dashphase: phase,
+                ..Style::default()
+            },
+        };
+        let (svg, pdf) = export(&[item]);
+        assert!(svg.contains(r#"stroke-dasharray="0.003 0.004""#));
+        assert!(
+            svg.contains(&format!(r#"stroke-dashoffset="{phase}""#)),
+            "{svg}"
+        );
+        assert!(pdf.contains(&format!("[0.003 0.004] {phase} d")));
+    }
+}
