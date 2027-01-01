@@ -107,10 +107,11 @@ pub(super) fn layout_pmb(body: &[Node], options: &LayoutOptions) -> LayoutBox {
     // Preserve the public owned tree and the existing layer positions. Only
     // layout the body once; the input work budget bounds cloning.
     let shadow = base.clone();
+    let offset = 0.02;
     let hbox = make_hbox(vec![
-        LayoutBox::new_kern(0.02),
+        LayoutBox::new_kern(offset),
         shadow,
-        LayoutBox::new_kern(-w),
+        LayoutBox::new_kern(-w - offset),
         base,
     ]);
     LayoutBox {
@@ -187,5 +188,80 @@ pub(super) fn layout_with_font(
             }
         }
         _ => layout_node(node, options),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    use crate::tests::{group, ord};
+
+    #[test]
+    fn simulated_bold_offsets_only_the_shadow_and_preserves_advance() {
+        let opts = LayoutOptions::default();
+        let body = [ord('z')];
+        let base = layout_expression(&body, &opts, true);
+        let result = layout_pmb(&body, &opts);
+        assert_eq!(
+            (result.width, result.height, result.depth),
+            (base.width, base.height, base.depth)
+        );
+        let BoxContent::HBox(parts) = result.content else {
+            panic!()
+        };
+        assert_eq!(parts[0].width, 0.02);
+        assert!((parts[0].width + parts[1].width + parts[2].width).abs() < 1e-9);
+        assert_eq!(parts[3].width, base.width);
+    }
+
+    #[test]
+    fn tracking_occurs_once_per_gap_even_on_either_side_of_a_color_change() {
+        let opts = LayoutOptions::default();
+        let letter = layout_node(&ord('x'), &opts);
+        let red = Color::rgb(1., 0., 0.);
+        let run = make_text_runs(
+            vec![
+                letter.clone(),
+                letter.clone(),
+                letter.clone().with_color(red),
+                letter.clone(),
+            ],
+            opts.color,
+            0.1,
+        );
+        assert!((run.width - 4. * letter.width - 0.3).abs() < 1e-9);
+        let BoxContent::HBox(parts) = run.content else {
+            panic!()
+        };
+        assert_eq!(parts.len(), 5);
+        let BoxContent::GlyphRun { glyphs } = &parts[0].content else {
+            panic!()
+        };
+        assert_eq!(glyphs.len(), 2);
+        assert_eq!((glyphs[0].x, glyphs[1].x), (0., letter.width + 0.1));
+        assert_eq!(parts[2].color, red);
+        assert_eq!((parts[1].width, parts[3].width), (0.1, 0.1));
+    }
+
+    #[test]
+    fn mathematical_unicode_overrides_the_surrounding_font_in_a_run() {
+        let result = layout_with_font(
+            &group("a𝐛x"),
+            FontId::MainRegular,
+            &LayoutOptions::default(),
+        );
+        let BoxContent::HBox(parts) = result.content else {
+            panic!()
+        };
+        let BoxContent::GlyphRun { glyphs } = &parts[0].content else {
+            panic!()
+        };
+        let fonts: Vec<_> = glyphs.iter().map(|g| g.font_id).collect();
+        assert_eq!(
+            fonts,
+            [FontId::MainRegular, FontId::MainBold, FontId::MainRegular]
+        );
+        assert_eq!(glyphs[1].char_code, '𝐛' as u32);
     }
 }

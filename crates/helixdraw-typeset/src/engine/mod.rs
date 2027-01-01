@@ -647,7 +647,7 @@ fn node_math_class(node: &Node) -> Option<MathClass> {
                     pending.push(base);
                 }
             }
-            Node::MClass { mclass, .. } => {
+            Node::MClass { mclass, .. } | Node::Pmb { mclass, .. } => {
                 return Some(mclass_str_to_math_class(mclass));
             }
             Node::Space | Node::Kern { .. } | Node::Lap { .. } => {}

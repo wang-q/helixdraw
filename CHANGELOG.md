@@ -2,6 +2,8 @@
 
 ## Unreleased - ReleaseDate
 
+- Keep the original glyph and spacing of simulated bold operators while
+  offsetting only the shadow.
 - Apply the optional vertical gap on each formula line break.
 - Preserve implicit binary operator spacing when a formula also contains
   explicit spaces or kerns.

@@ -51,6 +51,23 @@ fn explicit_kerns_add_to_the_implicit_space_around_a_binary_operator() {
 }
 
 #[test]
+fn simulated_bold_keeps_operator_spacing_and_adds_a_distinct_shadow() {
+    let base = positions(&[ord('x'), plus(), ord('y')]);
+    let bold = positions(&[
+        ord('x'),
+        Node::Pmb {
+            mclass: "mbin".into(),
+            body: vec![plus()],
+        },
+        ord('y'),
+    ]);
+    assert_eq!(bold.len(), 4);
+    assert!((bold[1].0 - base[1].0 - 0.02).abs() < 1e-9);
+    assert!((bold[2].0 - base[1].0).abs() < 1e-9);
+    assert!((bold[3].0 - base[2].0).abs() < 1e-9);
+}
+
+#[test]
 fn each_line_break_has_its_own_extra_space() {
     let rows = positions(&[
         ord('a'),
