@@ -223,3 +223,80 @@ fn a_nested_bezier_control_must_still_fit_after_conversion_to_pixels() {
             .contains("finite")
     );
 }
+
+#[test]
+fn standalone_fragments_scale_rules_overhangs_and_contours_with_their_viewport() {
+    use helixdraw_render::ir::math_font::FontId;
+    let line = |y, dashed| MathDraw::Line {
+        x: 0.,
+        y,
+        width: 1.,
+        thickness: 0.125,
+        color: BLACK,
+        dashed,
+    };
+    let layout = MathLayout {
+        baseline: 0.5,
+        axis: 0.25,
+        height: 0.75,
+        depth: 0.25,
+        width: 2.,
+        items: vec![
+            MathDraw::Rect {
+                x: -0.25,
+                y: 0.,
+                width: 2.5,
+                height: 0.125,
+                color: BLACK,
+            },
+            line(0.5, false),
+            line(0.75, true),
+            MathDraw::Glyph {
+                x: 1.,
+                y: 0.75,
+                scale: 0.5,
+                font: FontId::MainRegular,
+                char_code: '8' as u32,
+                color: BLACK,
+            },
+            MathDraw::Path {
+                x: 1.,
+                y: 0.5,
+                commands: vec![
+                    MathPath::MoveTo { x: 0., y: 0. },
+                    MathPath::QuadTo {
+                        x1: 0.25,
+                        y1: -0.25,
+                        x: 0.5,
+                        y: 0.,
+                    },
+                ],
+                fill: false,
+                color: BLACK,
+            },
+        ],
+    };
+    for size in [16., 32.] {
+        let out = svg::formula_fragment(&layout, size);
+        assert_eq!(out.view_box, [-size / 4., 0., size * 2.5, size]);
+        assert_eq!(out.ascent, size / 2.);
+        assert_eq!(layout.metrics(size).width, 2. * size);
+        let d = size * 3. / 8.;
+        let body = out.body;
+        assert!(body.contains(&format!(r#"stroke-dasharray="{d} {d}""#)));
+        assert!(body.contains(&format!(r#"<rect x="0" y="{}""#, 7. * size / 16.)));
+        assert!(
+            body.contains(&format!(
+                "Q{} {} {} {}",
+                1.25 * size,
+                0.25 * size,
+                1.5 * size,
+                0.5 * size
+            )),
+            "{body}"
+        );
+        assert_eq!(body.matches("<path ").count(), 2);
+        assert_eq!(body.matches("<rect ").count(), 2);
+        assert!(!body.contains("<svg") && !body.contains("<text"));
+    }
+}

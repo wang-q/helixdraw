@@ -775,4 +775,46 @@ mod tests {
         }
         assert_eq!(katex_face(CjkRegular), ("sans-serif", "normal", "normal"));
     }
+
+    #[test]
+    fn svg_rules_share_a_centerline_while_only_dashed_rules_use_a_stroke() {
+        let color = Color::with_alpha(1., 0., 0., 0.5);
+        let scale = Scale {
+            em: 16.,
+            stroke_width: 0.64,
+        };
+        let mut out = String::new();
+        for dashed in [false, true] {
+            emit_line(&mut out, 0.5, 0.75, 1.25, 0.125, &color, dashed, scale);
+        }
+        assert_eq!(
+            out,
+            concat!(
+                r#"<rect x="8" y="11" width="20" height="2" fill="rgba(255,0,0,0.5)"/>"#,
+                r#"<line x1="8" y1="12" x2="28" y2="12" stroke="rgba(255,0,0,0.5)" stroke-width="2" stroke-dasharray="6 6"/>"#,
+            )
+        );
+        out.clear();
+        emit_path_item(
+            &mut out,
+            0.,
+            0.,
+            &[
+                PathCommand::MoveTo { x: 1., y: 1. },
+                PathCommand::LineTo { x: 2., y: 2. },
+            ],
+            false,
+            &color,
+            scale,
+        );
+        assert!(
+            out.contains(
+                r#"fill="none" stroke="rgba(255,0,0,0.5)" stroke-width="0.64""#
+            )
+        );
+        assert!(
+            out.contains(r#"stroke-linecap="round""#)
+                && out.contains(r#"stroke-linejoin="round""#)
+        );
+    }
 }
