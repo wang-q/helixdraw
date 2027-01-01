@@ -169,3 +169,28 @@ fn rotating_a_prepared_radical_keeps_its_ink_and_selectable_digits() -> Result<(
     }
     Ok(())
 }
+
+#[test]
+fn a_fragment_and_a_positioned_formula_agree_after_visible_ink_expands_the_box() {
+    use helixdraw::{ir::ProjectedMathPart, typeset::prepare};
+    let ink = Rgba::rgb(0., 0., 0.);
+    let body = [Node::Smash {
+        body: Box::new(Node::Ord {
+            glyph: Glyph::new('A'),
+            mode: Mode::Math,
+        }),
+        smash_height: true,
+        smash_depth: true,
+    }];
+    let layout = prepare(&body, ink, MathStyle::Inline).unwrap();
+    assert_eq!(layout.baseline, 0.);
+    assert!(layout.height > 0.);
+    let ProjectedMathPart::Glyph { at, .. } = layout.projected(16.).next().unwrap()
+    else {
+        panic!("expected one capital letter")
+    };
+    assert_eq!(at.y, 0.);
+    let svg = svg::formula_fragment(&layout, 16.);
+    assert_eq!(svg.ascent, layout.metrics(16.).ascent);
+    assert!((svg.view_box[3] - svg.ascent).abs() < 1e-5);
+}

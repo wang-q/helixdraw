@@ -46,7 +46,7 @@ pub fn formula_fragment(list: &DisplayList, size: f32) -> Fragment {
             rounded(left + list.width + right),
             rounded(list.height + list.depth),
         ],
-        ascent: list.baseline as f32 * size,
+        ascent: list.metrics(size).ascent,
     }
 }
 
@@ -637,10 +637,10 @@ mod tests {
     }
 
     #[test]
-    fn fragment_extent_includes_ink_beyond_the_advance_and_keeps_the_baseline() {
+    fn fragment_extent_includes_overhang_and_uses_the_visible_ascent() {
         let color = Color::rgb(0., 0., 0.);
         let list = DisplayList {
-            baseline: 0.75,
+            baseline: 0.5,
             axis: 0.25,
             width: 2.,
             height: 0.75,

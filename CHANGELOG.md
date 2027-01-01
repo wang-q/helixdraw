@@ -2,6 +2,8 @@
 
 ## Unreleased - ReleaseDate
 
+- Align standalone SVG formula fragments with their drawing baseline when
+  visible ink expands the nominal box.
 - Report invalid formula sizes and pixel overflow in direct typesetting. Share
   the projected geometry check with drawing items.
 - Reject non-finite formula lengths and array spacing before laying out
