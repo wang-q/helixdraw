@@ -1946,4 +1946,88 @@ mod tests {
         assert!(paths[2].contains(r#"fill="none""#) && paths[2].contains(" C "));
         assert!(paths[2].contains(r#"stroke-linecap="round" stroke-linejoin="round""#));
     }
+
+    pub(super) fn label(text: &str, face: Face, cut: Cut, anchor: Anchor) -> Item {
+        Item::Text {
+            pos: P::new(12., 4.),
+            size: 10.,
+            text: text.into(),
+            face,
+            cut,
+            color: BLUE,
+            anchor,
+            rotate: 90.,
+            text_length: Some(20.),
+        }
+    }
+
+    #[test]
+    fn fitted_text_pivots_about_the_anchored_box_and_keeps_spaces() {
+        for (anchor, name, center) in [
+            (Anchor::West, "start", 22),
+            (Anchor::Center, "middle", 12),
+            (Anchor::East, "end", 2),
+        ] {
+            let items = [label(" A & B ", Face::Mono, Cut::BoldItalic, anchor)];
+            let out = to_svg(page(&items));
+            for expected in [
+                r#"textLength="20" lengthAdjust="spacing" white-space="pre""#,
+                r#"font-weight="700" font-style="italic""#,
+                " A &amp; B </text>",
+                &format!(r#"text-anchor="{name}""#),
+                &format!("rotate(-90 {center} -7.35)"),
+            ] {
+                assert!(out.contains(expected), "{out}");
+            }
+        }
+        let items = [
+            label("X", Face::Ui, Cut::Italic, Anchor::West),
+            label("Y", Face::Serif, Cut::Italic, Anchor::East),
+        ];
+        let out = to_svg(page(&items));
+        assert!(out.contains(FONT_STACK_ITALIC) && out.contains(SERIF_STACK_ITALIC));
+        assert!(!out.contains("textLength") && !out.contains("white-space"));
+    }
+
+    #[test]
+    fn outlined_and_embedded_runs_share_a_pivot_and_do_not_require_system_fonts() {
+        let items = [label("A A", Face::Mono, Cut::Plain, Anchor::East)];
+        let fig = page(&items);
+        let paths = to_svg_with_options(fig, SvgOptions { outline_text: true }).unwrap();
+        assert_eq!(paths.matches("<use ").count(), 2);
+        assert_eq!(paths.matches("<path id=").count(), 1);
+        assert!(paths.contains("translate(-8 -4)") && paths.contains("translate(6 -4)"));
+        let full = to_html_with_fonts(fig, "A < B").unwrap();
+        let subset = to_html_with_subsets(fig, "A < B").unwrap();
+        assert!(full.len() > subset.len());
+        for html in [full, subset] {
+            assert!(html.contains("<title>A &lt; B</title>"));
+            assert_eq!(html.matches("@font-face").count(), 1);
+            assert!(html.contains(r#"font-family="HxsFont0""#));
+            assert!(html.contains(">A A</text>"));
+            assert!(
+                html.contains("rotate(-90 2 -7.35)")
+                    && paths.contains("rotate(-90 2 -7.35)")
+            );
+        }
+    }
+
+    #[test]
+    fn missing_glyphs_can_use_the_system_stack_but_cannot_be_embedded_or_outlined() {
+        let items = [label("λ", Face::Serif, Cut::Plain, Anchor::Center)];
+        let fig = page(&items);
+        let system = to_svg_with_options(fig, SvgOptions::default()).unwrap();
+        assert!(system.contains(SERIF_STACK) && system.contains(">λ</text>"));
+        for result in [
+            to_svg_with_options(fig, SvgOptions { outline_text: true }),
+            to_svg_with_fonts(fig),
+            to_svg_with_subsets(fig),
+        ] {
+            let msg = result.unwrap_err();
+            assert!(
+                msg.contains("Serif Plain") && msg.contains("U+03BB"),
+                "{msg}"
+            );
+        }
+    }
 }

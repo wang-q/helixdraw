@@ -106,4 +106,33 @@ mod tests {
         p.close();
         assert_eq!(p.0, "M1 -2L3 4Q5 -6 7 -8C1 -2 3 -4 5 -6Z");
     }
+
+    #[test]
+    fn outlines_share_paths_across_sizes_but_not_faces_or_cuts() {
+        let mut cache = Outlines::default();
+        let font = Font::builtin();
+        for (face, cut, size, id) in [
+            (Face::Ui, Cut::Plain, 10., 0),
+            (Face::Serif, Cut::Plain, 10., 1),
+            (Face::Ui, Cut::Bold, 10., 2),
+            (Face::Ui, Cut::Plain, 20., 0),
+        ] {
+            let mut item =
+                super::super::tests::label("X", face, cut, crate::ir::Anchor::West);
+            if let Item::Text {
+                size: ref mut s, ..
+            } = item
+            {
+                *s = size;
+            }
+            let placement = item.text_placement(font).unwrap();
+            let mut s = String::new();
+            cache.write(&mut s, &item, font, "", &placement).unwrap();
+            assert!(s.contains(&format!(r##"xlink:href="#glyph{id}""##)));
+            let units = fonts::outline_font(face, font, cut).unwrap().units_per_em();
+            assert!(s.contains(&format!("scale({})", size / f32::from(units))));
+        }
+        assert_eq!(cache.ids.len(), 3);
+        assert_eq!(cache.defs.matches("<path ").count(), 3);
+    }
 }
