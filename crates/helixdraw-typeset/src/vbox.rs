@@ -39,3 +39,27 @@ pub fn make_vbox(children: Vec<VBoxChild>) -> LayoutBox {
         color: crate::types::Color::rgb(0., 0., 0.),
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_vertical_stack_accumulates_depth_and_signed_kerns_above_its_baseline() {
+        let child = |b| VBoxChild {
+            kind: VBoxChildKind::Box(Box::new(b)),
+            shift: 0.,
+        };
+        let b = make_vbox(vec![
+            child(LayoutBox::new_rule(1., 2., 0.5, 0.5, 1.)),
+            VBoxChild {
+                kind: VBoxChildKind::Kern(-0.25),
+                shift: 0.,
+            },
+            child(LayoutBox::new_rule(2., 1., 0.25, 0.25, 0.)),
+        ]);
+        assert_eq!((b.width, b.height, b.depth), (2., 3.5, 0.));
+        assert!(matches!(b.content,BoxContent::VBox(children) if children.len()==3));
+        assert!(matches!(make_vbox(vec![]).content, BoxContent::Empty));
+    }
+}

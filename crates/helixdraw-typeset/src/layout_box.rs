@@ -253,3 +253,23 @@ impl LayoutBox {
         self
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn recoloring_a_rule_preserves_its_signed_offset_and_independent_metrics() {
+        let ink = Color::with_alpha(0.1, 0.2, 0.3, 0.4);
+        let b = LayoutBox::new_rule(4., 1., 2., 0.5, -0.25).with_color(ink);
+        assert_eq!(b.color, ink);
+        assert_eq!((b.width, b.height, b.depth), (4., 1., 2.));
+        assert!(matches!(
+            b.content,
+            BoxContent::Rule {
+                thickness: 0.5,
+                raise: -0.25
+            }
+        ));
+    }
+}
