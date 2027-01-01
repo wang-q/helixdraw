@@ -753,4 +753,63 @@ mod tests {
             .unwrap();
         assert_eq!(out, input);
     }
+
+    fn page(items: &[Item]) -> Drawing<'_> {
+        Drawing {
+            items,
+            font: crate::font::Font::builtin(),
+            bounds: crate::ir::Bounds {
+                min: P::new(-4., -6.),
+                max: P::new(56., 24.),
+            },
+        }
+    }
+
+    #[test]
+    fn alternative_text_and_metadata_survive_unicode_and_pdf_delimiters() {
+        let info = PdfMetadata {
+            title: Some("a)b("),
+            author: Some("Lee"),
+            subject: Some("图"),
+        };
+        let bytes = to_pdf_with_alt(page(&[]), info, "λ😀").unwrap();
+        let s = String::from_utf8_lossy(&bytes);
+        for token in [
+            r"/Title (a\)b\()",
+            "/Author (Lee)",
+            "/Subject <FEFF56FE>",
+            "/Alt <FEFF03BBD83DDE00>",
+            "/S /Figure",
+            "/MCID 0",
+            "/StructParents 0",
+        ] {
+            assert!(s.contains(token), "{token}");
+        }
+        let offset = s
+            .rsplit_once("startxref")
+            .unwrap()
+            .1
+            .split_whitespace()
+            .next()
+            .unwrap()
+            .parse::<usize>()
+            .unwrap();
+        assert!(bytes[offset..].starts_with(b"xref"));
+        assert!(to_pdf_with_alt(page(&[]), info, "\t\n").is_err());
+    }
+
+    #[test]
+    fn the_plain_page_api_omits_tagging_and_validates_even_the_last_page() {
+        let one = page(&[]);
+        let bytes = to_pdf_pages(&[one, one]).unwrap();
+        let output = String::from_utf8_lossy(&bytes);
+        assert_eq!(output.matches("/MediaBox").count(), 2);
+        assert!(!output.contains("/StructTreeRoot") && !output.contains("/Info "));
+        assert!(to_pdf_pages(&[]).is_err());
+        for x in [f32::NAN, -4., -5.] {
+            let mut bad = one;
+            bad.bounds.max.x = x;
+            assert!(to_pdf_pages(&[one, bad]).is_err());
+        }
+    }
 }
