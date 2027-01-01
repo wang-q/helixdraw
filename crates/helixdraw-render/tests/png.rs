@@ -145,6 +145,11 @@ fn group_opacity_is_applied_once_even_where_the_children_overlap() {
     assert_eq!(left.red(), left.alpha());
     assert_eq!(right.blue(), left.alpha());
     assert_eq!(right.red(), 0);
+    let invalid = Layer::Group {
+        opacity: f32::NAN,
+        layers: &[Layer::Items(&children)],
+    };
+    assert!(png::render(page(&[]), 1, &[invalid]).is_err());
 }
 
 #[test]
@@ -305,5 +310,108 @@ fn rotating_a_fitted_label_moves_both_letters_into_the_same_column() {
     }
     for pix in [&horizontal, &vertical] {
         assert!((12..28).all(|x| (12..28).all(|y| !ink(pix, x, y))));
+    }
+}
+
+#[test]
+fn translucent_points_composite_in_order_on_a_top_first_image() {
+    let f = Drawing {
+        bounds: Bounds {
+            min: PAGE.min,
+            max: P::new(10., 10.),
+        },
+        ..page(&[])
+    };
+    let grid = Layer::Raster {
+        bounds: f.bounds,
+        width: 1,
+        height: 2,
+        rgba: &[255, 0, 0, 255, 0, 0, 255, 255],
+    };
+    let dots = Layer::Points {
+        centers: &[P::new(4.5, 4.5); 2],
+        radius: 2.,
+        color: Rgba::with_alpha(0., 1., 0., 0.5),
+        clip: Some(f.bounds),
+    };
+    let p = Pixmap::decode_png(&png::render(f, 1, &[grid, dots]).unwrap()).unwrap();
+    assert_eq!(p.pixel(0, 0).unwrap().red(), 255);
+    assert_eq!(p.pixel(0, 9).unwrap().blue(), 255);
+    assert!((188..196).contains(&p.pixel(4, 5).unwrap().green()));
+    assert!(
+        png::render(
+            f,
+            1,
+            &[Layer::Raster {
+                bounds: f.bounds,
+                width: 1,
+                height: 1,
+                rgba: &[]
+            }]
+        )
+        .is_err()
+    );
+}
+
+#[test]
+fn clipped_points_match_individual_circles() {
+    let f = Drawing {
+        bounds: Bounds {
+            min: PAGE.min,
+            max: P::new(20., 20.),
+        },
+        ..page(&[])
+    };
+    let color = Rgba::with_alpha(0.2, 0.5, 0.9, 0.5);
+    let centers = [P::new(4.25, 8.5), P::new(6.5, 8.75), P::new(15.75, 9.25)];
+    let clip = Bounds {
+        min: P::new(5., 5.),
+        max: P::new(15., 15.),
+    };
+    for radius in [1.5, 3., 4.25] {
+        let points = Layer::Points {
+            centers: &centers,
+            radius,
+            color,
+            clip: Some(clip),
+        };
+        let batch = Pixmap::decode_png(&png::render(f, 2, &[points]).unwrap()).unwrap();
+        let items = [Item::Clip {
+            region: Box::new(Item::Rect {
+                min: clip.min,
+                max: clip.max,
+                radius: 0.,
+                style: Style::default(),
+            }),
+            items: centers
+                .iter()
+                .map(|&center| Item::Circle {
+                    center,
+                    r: radius,
+                    style: Style {
+                        fill: Some(Paint::Solid(color)),
+                        ..Default::default()
+                    },
+                })
+                .collect(),
+        }];
+        let single =
+            Pixmap::decode_png(&png::to_png(Drawing { items: &items, ..f }, 2).unwrap())
+                .unwrap();
+        assert_eq!(batch.pixel(8, 22).unwrap().alpha(), 0);
+        assert!(batch.pixel(13, 22).unwrap().alpha() >= 127);
+        assert_eq!(batch.pixel(31, 22).unwrap().alpha(), 0);
+        assert_eq!((batch.width(), batch.height()), (40, 40));
+        assert_eq!((single.width(), single.height()), (40, 40));
+        // Circle masks can differ at a few antialiased edge pixels.
+        assert!(
+            batch
+                .data()
+                .iter()
+                .zip(single.data())
+                .filter(|(a, b)| a != b)
+                .count()
+                < 32
+        );
     }
 }
