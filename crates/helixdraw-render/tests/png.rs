@@ -151,6 +151,12 @@ fn group_opacity_is_applied_once_even_where_the_children_overlap() {
     assert_eq!(left.red(), left.alpha());
     assert_eq!(right.blue(), left.alpha());
     assert_eq!(right.red(), 0);
+    let same_ink = image(&[Item::Opacity {
+        items: vec![children[0].clone(), children[0].clone()],
+        opacity: 0.5,
+        excluded: vec![],
+    }]);
+    assert_eq!(same_ink.pixel(20, 10), Some(left));
     let invalid = Layer::Group {
         opacity: f32::NAN,
         layers: &[Layer::Items(&children)],

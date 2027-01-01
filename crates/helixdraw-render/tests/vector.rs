@@ -813,3 +813,29 @@ fn fading_a_visible_tip_without_a_shaft_keeps_both_paint_passes() {
         assert!(halves[0] > halves[1] && halves[1] > 0, "{halves:?}");
     }
 }
+
+#[test]
+fn overlapping_shapes_stay_in_one_isolated_vector_group() {
+    let children = [0., 10.].map(|x| Item::Rect {
+        min: P::new(x, 0.),
+        max: P::new(x + 20., 10.),
+        radius: 0.,
+        style: Style {
+            fill: Some(Paint::Solid(RED)),
+            ..Style::default()
+        },
+    });
+    let (s, p) = export(&[Item::Opacity {
+        opacity: 0.5,
+        items: children.into(),
+        excluded: vec![],
+    }]);
+    let (_, group) = s.split_once(r#"<g opacity="0.5">"#).unwrap();
+    let (body, _) = group.split_once("</g>").unwrap();
+    assert_eq!(body.matches("<rect ").count(), 2);
+    assert_eq!(body.matches("#ff0000\"").count(), 2);
+    for tag in ["/Subtype /Form", "/Transparency", "/I true", "/ca 0.5"] {
+        assert!(p.contains(tag), "{tag}");
+    }
+    assert!(!p.contains("/Subtype /Image"));
+}
