@@ -44,7 +44,9 @@ RUSTDOCFLAGS="-D warnings -D missing-docs" cargo doc --locked --workspace --all-
 [覆盖率工作流](../.github/workflows/coverage.yml)在推送到 `main` 或手动触发时运行。[分包汇总](#查看未覆盖的代码)写入任务摘要。
 逐行 HTML 报告在 Actions 保存七天，下载解压后打开 `index.html`。任务不向外部服务上传数据。
 
-[Dependabot](../.github/dependabot.yml)每周分别汇总 Cargo 依赖和 GitHub Actions 的版本更新。
+[Dependabot](../.github/dependabot.yml)每周检查版本更新。GitHub Actions 的更新合并到一个拉取请求。
+Cargo 依赖分别提交更新。根包同时定义工作区并继承工作区依赖时，
+[分组更新会误报 `No Cargo.toml!`](https://github.com/dependabot/dependabot-core/issues/17352)。
 工作流用完整提交号引用 Action，行尾注释标明版本。合并依赖更新前核对最低 Rust 版本和归档检查的结果。
 
 在本地复查最低工具链和 WASM 时可用下列命令。

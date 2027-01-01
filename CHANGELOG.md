@@ -2,6 +2,8 @@
 
 ## Unreleased - ReleaseDate
 
+- Check Cargo updates individually so Dependabot can read the root workspace
+  manifest. Keep GitHub Actions updates grouped.
 - Provide a five-package API index and check links throughout the generated
   reference, including re-exports and source ranges.
 - Compare the rendered SVG and PDF with native PNG in Linux CI, including
