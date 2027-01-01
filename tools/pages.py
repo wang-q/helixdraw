@@ -152,7 +152,7 @@ def build():
         subprocess.run([
             "cargo", "doc", "--locked", "--workspace", "--all-features", "--no-deps",
             "--target-dir", str(stage),
-        ], cwd=ROOT, check=True, env={**os.environ, "RUSTDOCFLAGS": "-D warnings"})
+        ], cwd=ROOT, check=True, env={**os.environ, "RUSTDOCFLAGS": "-D warnings -D missing-docs"})
         (stage / "doc").rename(site / "api")
         (site / "api/.lock").unlink(missing_ok=True)
         area = subprocess.check_output(

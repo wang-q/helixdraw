@@ -2,6 +2,7 @@
 
 ## Unreleased - ReleaseDate
 
+- Check public API documentation for both default and raster-enabled builds.
 - Document all resolved formula nodes, text changes and fragment spacing.
 - Describe geometry units, projection order, mark placement, arrow sizes and
   scatter bounds in the API reference.

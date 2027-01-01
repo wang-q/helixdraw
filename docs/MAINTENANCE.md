@@ -13,9 +13,13 @@ cargo test --locked --workspace
 cargo test --locked --workspace --all-features
 python3 -B -m unittest discover -s tools
 python3 tools/check_features.py
-RUSTDOCFLAGS="-D warnings" cargo doc --locked --workspace --no-deps
-RUSTDOCFLAGS="-D warnings" cargo doc --locked --workspace --all-features --no-deps
+RUSTDOCFLAGS="-D warnings -D missing-docs" cargo doc --locked --workspace --no-deps
+RUSTDOCFLAGS="-D warnings -D missing-docs" cargo doc --locked --workspace --all-features --no-deps
 ```
+
+两次 `cargo doc` 分别检查默认和全特性下公开的 API。新增类型、字段、枚举分支和方法时，用英文文档注释写清
+调用条件、单位和边界情况。涉及图形的位置时要注明坐标原点和方向，例如 [`MathLayout::projected`](../crates/helixdraw-ir/src/formula.rs)
+把从左上角向下量的 em 转为从基线向上量的逻辑像素。公开项缺少说明或文档链接无法解析都会使检查失败。
 
 [依赖检查](../tools/check_features.py)先用 `cargo metadata` 检查五个包的版本、工作区路径和[直接依赖](ARCHITECTURE.md#包的分工)。
 再用 `cargo tree --target all` 逐包核对传递依赖。IR、几何和排版的外部依赖只有 `ttf-parser`。
