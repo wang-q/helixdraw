@@ -712,3 +712,16 @@ fn arrows_at_a_stationary_endpoint_follow_the_first_nonzero_handle() {
         assert_eq!(end.dir, (0., -1.));
     }
 }
+
+#[test]
+fn taking_one_side_of_a_closed_square_is_independent_of_scale() {
+    for side in [2., 0.00002] {
+        let square = path(&rect((0., 0.), (side, side), 0.));
+        let part = geom::slice(&square, side, 2. * side).unwrap();
+        assert!(!part.closed, "side={side}");
+        assert_eq!(geom::length(&part), side);
+        assert_eq!(hit(&part, 0.).p, P::new(side, 0.));
+        assert_eq!(hit(&part, 1.).p, P::new(side, side));
+        assert!(geom::slice(&square, 0., 4. * side).unwrap().closed);
+    }
+}

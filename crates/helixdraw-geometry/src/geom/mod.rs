@@ -772,8 +772,7 @@ pub fn slice(path: &Path, start: f32, stop: f32) -> Option<Path> {
     if stop - start <= 1e-6 {
         return None;
     }
-    let full = start <= 1e-4 && stop >= total - 1e-4;
-    if full && path.closed {
+    if path.closed && start == 0. && stop == total {
         return Some(path.clone());
     }
     let start = f64::from(start);
