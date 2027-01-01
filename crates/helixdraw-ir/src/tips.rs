@@ -680,3 +680,122 @@ impl Default for Heads {
         Self::NONE
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_shared_tip_stack_only_copies_on_mutation() {
+        let mut a = TipStack::default();
+        assert!(a.0.is_none());
+        a[0] = Tip::head(2.);
+        let mut b = a.clone();
+        assert!(Arc::ptr_eq(a.0.as_ref().unwrap(), b.0.as_ref().unwrap()));
+        b[0].length = 1.;
+        assert!(!Arc::ptr_eq(a.0.as_ref().unwrap(), b.0.as_ref().unwrap()));
+        assert_eq!(a[0].length, 10.);
+    }
+
+    #[test]
+    fn shortening_tracks_the_stroke_at_the_visible_base() {
+        use TipKind::*;
+        let head = Tip {
+            length: 8.,
+            width: 6.,
+            inset: 0.,
+            ..Tip::head(1.)
+        };
+        assert_eq!(head.shorten(3.), 4.);
+        assert_eq!(head.shorten(12.), 8.);
+        assert_eq!(head.shorten(0.), 0.);
+        for (kind, expected) in [
+            (Circle, 7.),
+            (Latex, 7.),
+            (Kite, 7.),
+            (Stealth, 7.5),
+            (Triangle, 7.5),
+            (ButtCap, 9.),
+            (FastTriangle, 8.),
+            (Bracket, 1.5),
+            (Bar, 1.5),
+        ] {
+            let tip = Tip {
+                kind,
+                fill: TipFill::Open,
+                ..head
+            };
+            assert_eq!(tip.shorten(2.), expected, "{kind:?}");
+        }
+        let hook = Tip {
+            kind: Hook,
+            arc: 30.,
+            ..head
+        };
+        assert!((hook.shorten(2.) - 4.5).abs() < 1e-5);
+        assert!(
+            (Tip {
+                harpoon: true,
+                ..hook
+            }
+            .shorten(2.)
+                - 5.)
+                .abs()
+                < 1e-5
+        );
+        assert_eq!(Tip { arc: 180., ..hook }.hook_reach(), 8.);
+    }
+
+    #[test]
+    fn round_joins_stop_at_half_a_pen_while_miters_extend_the_tip() {
+        for kind in [TipKind::To, TipKind::ClassicalRight, TipKind::CmRight] {
+            let tip = Tip {
+                kind,
+                ..Tip::head(2.)
+            };
+            assert!(tip.lead(2.) > 1.);
+            assert_eq!(
+                Tip {
+                    join_round: true,
+                    ..tip
+                }
+                .lead(2.),
+                1.
+            );
+        }
+        let tip = Tip {
+            kind: TipKind::CmRight,
+            width: 1.,
+            ..Tip::head(2.)
+        };
+        assert_eq!(tip.visual(), 0.);
+        assert_eq!(tip.lead(2.), 1.);
+        assert_eq!(miter(2., 0., 1.), 0.);
+        let tip = Tip {
+            kind: TipKind::Implies,
+            tipend: 3.,
+            ..tip
+        };
+        assert_eq!(tip.shorten(2.), 3.);
+    }
+
+    #[test]
+    fn an_implicit_head_is_generated_only_when_an_end_is_requested() {
+        let heads = Heads::default();
+        assert!(heads.is_none());
+        assert!(heads.at(Arrow::End).is_empty());
+        assert_eq!(heads.list(Arrow::Start, 2.).0[0], Tip::head(2.));
+        assert_eq!(heads.list(Arrow::No, 2.).1, 0);
+        assert!(!heads.cuts_quickly(Arrow::Both));
+        assert!(heads.at(Arrow::No).is_empty());
+        for mode in [TipMode::Flex(f32::INFINITY), TipMode::FlexPrime(f32::NAN)] {
+            assert!(
+                !Tip {
+                    mode,
+                    ..Tip::head(2.)
+                }
+                .geometry_is_finite()
+            );
+        }
+    }
+}
