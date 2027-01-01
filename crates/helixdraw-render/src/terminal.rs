@@ -411,8 +411,8 @@ mod tests {
     }
 
     use crate::ir::{
-        P,
-        font::{Cut, Face},
+        Bounds, P, Style,
+        font::{Cut, Face, Font},
     };
 
     fn label(text: &str, rotate: f32) -> Item {
@@ -456,5 +456,110 @@ mod tests {
                 .unwrap_err()
                 .contains("Non-finite")
         );
+    }
+
+    fn grid(items: &[Item]) -> Drawing<'_> {
+        Drawing {
+            items,
+            bounds: Bounds {
+                min: P::new(0., 0.),
+                max: P::new(8., 12.),
+            },
+            font: Font::builtin(),
+        }
+    }
+
+    const CELLS: Options = Options {
+        rows: 3,
+        cols: 4,
+        ascii: false,
+        color: true,
+    };
+
+    #[test]
+    fn reversed_runs_union_their_connections_but_last_ink_wins() {
+        let wire = |pts, color| Item::Line {
+            pts,
+            closed: false,
+            style: Style {
+                stroke: Some(color),
+                ..Style::default()
+            },
+        };
+        let items = [
+            wire(vec![P::new(8., 6.), P::new(0., 6.)], Rgba::rgb(1., 0., 0.)),
+            wire(
+                vec![P::new(2., 0.), P::new(2., 12.), P::new(8., 12.)],
+                Rgba::rgb(0., 0., 1.),
+            ),
+        ];
+        let t = Transform::from_row(1., 0., 0., -1., 0., 12.);
+        let cells = wires(grid(&items), &CELLS, t).unwrap();
+        let rows = cells
+            .iter()
+            .map(|(bits, _)| junction(*bits, false))
+            .collect::<String>();
+        assert_eq!(rows, " ┌───┼── │  ");
+        assert_eq!(cells[5].1, [0, 0, 255]);
+        assert_eq!(cells[6].1, [255, 0, 0]);
+        let out = render(grid(&items), &CELLS).unwrap();
+        assert_eq!(
+            out.lines().nth(1),
+            Some("\x1b[38;2;255;0;0m─\x1b[38;2;0;0;255m┼\x1b[38;2;255;0;0m──\x1b[0m")
+        );
+    }
+
+    #[test]
+    fn crossing_the_viewport_or_adding_a_diagonal_requires_raster_clipping() {
+        for end in [P::new(11., 6.), P::new(7., 10.)] {
+            let items = [Item::Line {
+                pts: vec![P::new(0., 6.), end],
+                closed: false,
+                style: Style {
+                    stroke: Some(Rgba::rgb(1., 0., 0.)),
+                    ..Style::default()
+                },
+            }];
+            assert!(wires(grid(&items), &CELLS, Transform::identity()).is_none());
+            let out = render(grid(&items), &CELLS).unwrap();
+            assert!(out.chars().any(|c| ('\u{2801}'..='\u{28ff}').contains(&c)));
+        }
+    }
+
+    #[test]
+    fn vertical_wide_glyphs_block_horizontal_labels_in_both_cells() {
+        let column = label("A中B", 450.);
+        let out = render(
+            grid(std::slice::from_ref(&column)),
+            &Options {
+                color: false,
+                ..CELLS
+            },
+        )
+        .unwrap();
+        assert_eq!(out, "  B \n 中 \n  A \n");
+        for x in [2., 4.] {
+            let mut row = label("C", 0.);
+            let Item::Text {
+                ref mut pos,
+                ref mut anchor,
+                ..
+            } = row
+            else {
+                unreachable!()
+            };
+            pos.x = x;
+            *anchor = Anchor::West;
+            let err = render(grid(&[column.clone(), row]), &CELLS).unwrap_err();
+            assert!(err.contains("collision at item 1"));
+        }
+        for (text, rotate) in [
+            ("ABCD", 90.),
+            ("A\u{301}", 270.),
+            ("x\ny", 0.),
+            ("ab", -45.),
+        ] {
+            assert!(render(grid(&[label(text, rotate)]), &CELLS).is_err());
+        }
     }
 }
