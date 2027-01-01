@@ -572,3 +572,51 @@ fn formula_unicode_survives_the_pdf_mapping_without_source_text() {
     }
     assert!(!out.contains("/ActualText"));
 }
+
+#[test]
+fn both_vector_writers_rotate_a_formula_about_the_same_off_origin_center() {
+    let parts = MathLayout {
+        width: 1.,
+        height: 0.5,
+        depth: 0.,
+        baseline: 0.5,
+        axis: 0.25,
+        items: vec![MathDraw::Rect {
+            x: 0.,
+            y: 0.,
+            width: 1.,
+            height: 0.5,
+            color: BLACK,
+        }],
+    };
+    // The baseline is at 35. The center of the 20 by 10 box is (30, 40).
+    let items = [Item::Math {
+        pos: P::new(30., 35.),
+        anchor: Anchor::Center,
+        rotate: 90.,
+        size: 20.,
+        metrics: parts.metrics(20.),
+        parts,
+        color: BLACK,
+        style: MathStyle::Inline,
+        latex: String::new(),
+    }];
+    let view = page(&items);
+    let xml = svg::to_svg(view);
+    assert!(xml.contains("rotate(-90 30 -40)"), "{xml}");
+    let bytes = pdf::to_pdf(view).unwrap();
+    let pdf = String::from_utf8_lossy(&bytes);
+    let matrix = pdf
+        .lines()
+        .filter_map(|s| s.strip_suffix(" cm"))
+        .nth(1)
+        .unwrap();
+    let actual: Vec<f32> = matrix
+        .split_whitespace()
+        .map(|n| n.parse().unwrap())
+        .collect();
+    assert_eq!(actual.len(), 6);
+    for (n, want) in actual.iter().zip([0., 1., -1., 0., 70., 10.]) {
+        assert!((n - want).abs() < 0.001, "{matrix}");
+    }
+}
