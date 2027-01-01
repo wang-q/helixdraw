@@ -146,3 +146,47 @@ fn selecting_a_font_does_not_turn_a_short_relation_into_a_full_height_bar() {
         );
     }
 }
+
+#[test]
+fn a_fitted_circle_and_an_ams_square_reserve_the_same_cell() {
+    use helixdraw_typeset::node::Variant;
+    let mark = |ch, variant| Node::Ord {
+        mode: Mode::Math,
+        glyph: Glyph { ch, variant },
+    };
+    let square = prepare(&[mark('□', Variant::Ams)], INK, MathStyle::Inline).unwrap();
+    let [
+        MathDraw::Glyph {
+            font: FontId::AmsRegular,
+            ..
+        },
+    ] = square.items.as_slice()
+    else {
+        panic!()
+    };
+    for font in [None, Some(FontId::MainRegular), Some(FontId::MathItalic)] {
+        let circle = Node::Font {
+            font,
+            body: Box::new(mark('◯', Variant::WhiteCircle)),
+        };
+        let result = prepare(&[circle], INK, MathStyle::Inline).unwrap();
+        assert_eq!(result.baseline, square.baseline);
+        assert!((result.width - square.width).abs() < 1e-9);
+        let [
+            MathDraw::Glyph {
+                x,
+                scale,
+                char_code,
+                font: FontId::MainRegular,
+                ..
+            },
+        ] = result.items[..]
+        else {
+            panic!()
+        };
+        assert_eq!(char_code, '◯' as u32);
+        let raw = prepare(&[letter('◯', Mode::Math)], INK, MathStyle::Inline).unwrap();
+        assert!(scale > 0. && scale < 1.);
+        assert!((2. * x + scale * raw.width - square.width).abs() < 1e-8);
+    }
+}
