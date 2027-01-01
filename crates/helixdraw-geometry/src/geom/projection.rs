@@ -286,3 +286,33 @@ impl Camera {
         Ok(out.into_iter().map(|(_, fragment)| fragment).collect())
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn clipping_a_polyline_keeps_disjoint_runs_separate() {
+        let a = [-1., 0., 0.];
+        let b = [1., 2., 2.];
+        let c = [-1., 4., 4.];
+        let split = clip(vec![a, b, c], |p| p[0], false);
+        assert_eq!(split, [vec![a, [0., 1., 1.]], vec![[0., 3., 3.], c]]);
+        assert_eq!(
+            clip(vec![a, b, c], |p| p[0], true),
+            [vec![a, [0., 1., 1.], [0., 3., 3.], c]]
+        );
+    }
+
+    #[test]
+    fn a_vertex_on_the_clip_plane_is_not_inserted_twice() {
+        let p = [0., 1., 2.];
+        let q = [-3., 1., 2.];
+        let outside = [2., 4., 5.];
+        assert_eq!(
+            clip(vec![outside, p, q, p, outside], |v| v[0], false),
+            [vec![p, q, p]]
+        );
+        assert!(clip(vec![outside, p, outside], |v| v[0], false).is_empty());
+    }
+}

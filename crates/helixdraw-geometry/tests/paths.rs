@@ -1,6 +1,6 @@
 //! Construct, decorate and measure paths through the public geometry API.
 use helixdraw_geometry::{
-    P, Seg,
+    Bounds, P, Seg, Subpath,
     geom::{self},
 };
 
@@ -38,4 +38,35 @@ fn hobby_closes_smoothly_and_a_two_knot_curve_stays_straight() {
         matches!(ring.segs[3],Seg::Curve{to,c2,..} if to==a && (c2.x-1.).abs()<1e-5 && c2.y<0.)
     );
     assert_eq!(geom::hobby(&[a, b], false).unwrap().segs, [Seg::Line(b)]);
+}
+
+#[test]
+fn project_a_star_and_its_frame_onto_a_page() {
+    let o = P::new(0., 0.);
+    let data = Bounds::point(o).grow(1.);
+    let page = Bounds {
+        min: P::new(5., -3.),
+        max: P::new(85., 37.),
+    };
+    let symbol = geom::star(o, 5, 1., 0.5, 0.).unwrap();
+    assert!(geom::viewport(Bounds::ORIGIN, page).is_err());
+    let mapped =
+        geom::transform_path(&symbol, geom::viewport(data, page).unwrap()).unwrap();
+    assert_eq!(mapped.start, P::new(85., 17.));
+    assert_eq!(mapped.segs.len(), 9);
+    assert!(mapped.closed);
+    let hex = geom::polygon(P::new(1., 0.), 6, 1., 0.).unwrap();
+    let plane =
+        geom::project_plane(&hex, [P::new(10., 10.), P::new(4., 2.), P::new(-4., 2.)])
+            .unwrap();
+    assert_eq!(plane.start, P::new(18., 14.));
+    let paths = geom::merge_path(
+        &[
+            Subpath::new(o, vec![], false),
+            Subpath::new(plane.start, vec![], false),
+        ],
+        false,
+    )
+    .unwrap();
+    assert_eq!(paths.segs, [Seg::Line(plane.start)]);
 }
