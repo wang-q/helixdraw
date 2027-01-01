@@ -275,3 +275,32 @@ fn nonfinite_masks_fail_before_painting() {
             .contains("non-finite geometry")
     );
 }
+
+#[test]
+fn rotating_a_fitted_label_moves_both_letters_into_the_same_column() {
+    use helixdraw_render::ir::{
+        Anchor,
+        font::{Cut, Face},
+    };
+    let label = |rotate| Item::Text {
+        pos: P::new(20., 16.),
+        anchor: Anchor::Center,
+        rotate,
+        size: 12.,
+        text: "HH".into(),
+        face: Face::Mono,
+        cut: Cut::Bold,
+        text_length: Some(32.),
+        color: RED,
+    };
+    let horizontal = image(&[label(0.)]);
+    let vertical = image(&[label(90.)]);
+    let ink = |pic: &Pixmap, x, y| pic.pixel(x, y).unwrap().red() > 100;
+    for p in [7, 32] {
+        assert!((p - 4..=p + 4).any(|x| ink(&horizontal, x, 20)));
+        assert!((p - 4..=p + 4).any(|y| ink(&vertical, 20, y)));
+    }
+    for pix in [&horizontal, &vertical] {
+        assert!((12..28).all(|x| (12..28).all(|y| !ink(pix, x, y))));
+    }
+}

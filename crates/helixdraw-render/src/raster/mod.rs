@@ -816,4 +816,49 @@ mod tests {
         let err = pixels(&[formula(vec![glyph('🙂', 1.)])]).unwrap_err();
         assert!(err.contains("missing glyph") && err.contains('🙂'), "{err}");
     }
+
+    #[test]
+    fn a_fitted_space_advances_without_adding_any_pixels() {
+        use fonts::{Cut, Face};
+        let label = |text: &str, rotate, color| Item::Text {
+            text: text.into(),
+            pos: P::new(12., 11.),
+            anchor: Anchor::West,
+            face: Face::Mono,
+            cut: Cut::Plain,
+            size: 12.,
+            rotate,
+            color,
+            text_length: Some(40.),
+        };
+        for angle in [0., 180.] {
+            let normal = pixels(&[label("WW", angle, RED)]).unwrap();
+            let spaced = pixels(&[label("W W", angle, RED)]).unwrap();
+            assert!(normal.data() == spaced.data());
+            let visible = |from: usize, to: usize| {
+                spaced
+                    .pixels()
+                    .as_chunks::<64>()
+                    .0
+                    .iter()
+                    .any(|row| row[from..to].iter().any(|px| px.red() > 128))
+            };
+            assert!(visible(12, 20) && visible(44, 52));
+            assert!(!visible(20, 44));
+        }
+        let missing = label("🙂", 0., RED);
+        assert!(
+            pixels(&[missing])
+                .unwrap_err()
+                .contains("missing glyph for 🙂")
+        );
+        let transparent = label("🙂", 0., Rgba { a: 0., ..RED });
+        assert!(
+            pixels(&[transparent])
+                .unwrap()
+                .pixels()
+                .iter()
+                .all(|p| p.alpha() == 0)
+        );
+    }
 }
