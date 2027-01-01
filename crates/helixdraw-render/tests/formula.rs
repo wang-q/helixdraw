@@ -167,6 +167,25 @@ fn after_dashes() -> [Item; 2] {
 }
 
 #[test]
+fn a_zero_fragment_baseline_keeps_the_placed_ink_and_measured_ascent() {
+    let items = after_dashes();
+    let xml = svg::to_svg(page(&items));
+    let bytes = pdf::to_pdf(page(&items)).unwrap();
+    // Moving only the stored baseline cannot move already placed ink.
+    let mut expanded = items;
+    let Item::Math { parts, .. } = &mut expanded[1] else {
+        unreachable!()
+    };
+    parts.baseline = 0.;
+    let fragment = svg::formula_fragment(parts, 16.);
+    assert_eq!(fragment.ascent, 0.);
+    assert!(fragment.view_box[3] > 0.);
+    assert!(parts.typeset(16.).metrics.ascent > 0.);
+    assert_eq!(svg::to_svg(page(&expanded)), xml);
+    assert_eq!(pdf::to_pdf(page(&expanded)).unwrap(), bytes);
+}
+
+#[test]
 fn rule_dashes_and_round_outlines_ignore_the_previous_pen() {
     let items = after_dashes();
     let xml = svg::to_svg(page(&items));
@@ -174,14 +193,6 @@ fn rule_dashes_and_round_outlines_ignore_the_previous_pen() {
     assert!(xml.contains("stroke-linecap=\"round\" stroke-linejoin=\"round\""));
     let bytes = pdf::to_pdf(page(&items)).unwrap();
     let pdf = String::from_utf8_lossy(&bytes);
-    // Moving only the stored baseline cannot move already placed ink.
-    let mut expanded = items.clone();
-    let Item::Math { parts, .. } = &mut expanded[1] else {
-        unreachable!()
-    };
-    parts.baseline = 0.;
-    assert_eq!(svg::to_svg(page(&expanded)), xml);
-    assert_eq!(pdf::to_pdf(page(&expanded)).unwrap(), bytes);
     let (_, math) = pdf.split_once("[5 5] 0 d").unwrap();
     let (rule, outline) = math.split_once("[6 6] 0 d").unwrap();
     assert!(rule.contains("0 J"), "{math}");

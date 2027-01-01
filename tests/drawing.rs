@@ -253,3 +253,56 @@ fn pdf_subsets_follow_first_use_across_math_and_text_runs() -> Result<(), String
     assert_eq!(faces, ["/F1", "/F2", "/F3", "/F1", "/F2"]);
     Ok(())
 }
+
+#[test]
+fn a_formula_border_extends_the_ink_beyond_the_rotated_advance() -> Result<(), String> {
+    use helixdraw::{
+        ir::{Anchor, MathDraw},
+        typeset::prepare,
+    };
+
+    let font = Font::builtin();
+    let size = 20.;
+    let style = MathStyle::Inline;
+    let color = Rgba::rgb(0., 0., 0.);
+    let one = Node::Ord {
+        glyph: Glyph::new('1'),
+        mode: Mode::Math,
+    };
+    let layout = prepare(&[one], color, style)?;
+    let metrics = layout.metrics(size);
+    assert_eq!(metrics.width, 10.);
+    for rotate in [0., 90.] {
+        let mut items = [Item::Math {
+            pos: P::new(100., 40.),
+            anchor: Anchor::East,
+            latex: String::new(),
+            size,
+            color,
+            style,
+            rotate,
+            metrics,
+            parts: layout.clone(),
+        }];
+        let advance = geometry::bounds_of(&items, font).unwrap();
+        let Item::Math { parts, .. } = &mut items[0] else {
+            unreachable!()
+        };
+        parts.items.push(MathDraw::Rect {
+            x: -0.02,
+            y: 0.,
+            width: 0.04,
+            height: parts.height + parts.depth,
+            color,
+        });
+        let [left, _, width, _] = svg::formula_fragment(parts, size).view_box;
+        assert!((left + 0.4).abs() < 0.001);
+        assert!((left + width - metrics.width).abs() < 0.001);
+        let ink = geometry::bounds_of(&items, font).unwrap();
+        let (dx, dy) = if rotate == 0. { (0.4, 0.) } else { (0., 0.4) };
+        assert!((advance.min.x - ink.min.x - dx).abs() < 0.001);
+        assert!((advance.min.y - ink.min.y - dy).abs() < 0.001);
+        assert_eq!(advance.max, ink.max);
+    }
+    Ok(())
+}
