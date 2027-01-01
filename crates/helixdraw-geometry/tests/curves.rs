@@ -153,3 +153,39 @@ fn mirror_a_short_brace_without_folding_its_shoulders() {
         assert_eq!(cusp, a.shifted(sign * 5., 3.));
     }
 }
+
+#[test]
+fn cuts_on_an_arc_and_a_shaft_respect_the_bending_end_only() {
+    for sign in [1., -1.] {
+        let arc = geom::resolve(&Item::Arc {
+            center: P::new(0., 0.),
+            r: 10.,
+            from: 0.,
+            to: sign * 90.,
+            style: Style::default(),
+        })
+        .unwrap();
+        for end in [false, true] {
+            assert!((geom::curvature(&arc, end) - sign * 0.1).abs() < 0.0001);
+        }
+        let mut path = arc;
+        let a = P::new(0., sign * 10.);
+        path.segs.push(geom::Seg::Line {
+            a,
+            b: a.shifted(-12., 0.),
+        });
+        let total = geom::length(&path);
+        let turn = 5. * std::f32::consts::PI;
+        assert!((total - turn - 12.).abs() < 1e-5);
+        assert_eq!(geom::curvature(&path, true), 0.);
+        for (quick_start, quick_end) in
+            [(false, false), (false, true), (true, false), (true, true)]
+        {
+            let (from, to) =
+                geom::arrow_cut_limits(&path, quick_start, quick_end, false);
+            let expected = if quick_start { total } else { turn };
+            assert!((from - expected).abs() < 1e-5);
+            assert_eq!(to, if quick_end { total } else { 12. });
+        }
+    }
+}
