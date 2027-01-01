@@ -20,11 +20,22 @@
 //! against the disk and adds a description to the resulting SVG.
 #![doc = concat!("\n```rust\n", include_str!("../examples/area.rs"), "\n```\n")]
 #![forbid(unsafe_code)]
-#![cfg_attr(doctest, doc = include_str!("../README.md"))]
-#![cfg_attr(doctest, doc = include_str!("../docs/OUTPUT.md"))]
-#![cfg_attr(all(doctest, feature = "png"), doc = include_str!("../docs/RASTER.md"))]
-#![cfg_attr(doctest, doc = include_str!("../docs/TYPESETTING.md"))]
-#![cfg_attr(doctest, doc = include_str!("../docs/DRAWING.md"))]
+
+// Give each guide its own doctest location without repeating it in the API index.
+#[cfg(doctest)]
+mod guides {
+    #[doc = include_str!("../README.md")]
+    mod readme {}
+    #[doc = include_str!("../docs/DRAWING.md")]
+    mod drawing {}
+    #[doc = include_str!("../docs/TYPESETTING.md")]
+    mod typesetting {}
+    #[doc = include_str!("../docs/OUTPUT.md")]
+    mod output {}
+    #[cfg(feature = "png")]
+    #[doc = include_str!("../docs/RASTER.md")]
+    mod raster {}
+}
 
 pub use helixdraw_geometry as geometry;
 pub use helixdraw_ir as ir;

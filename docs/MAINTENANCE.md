@@ -82,6 +82,9 @@ cargo test --locked -p helixdraw-render --all-features --test png --test termina
 cargo test --locked --workspace --all-features --doc
 ```
 
+根包的每篇说明各占一个测试模块，失败信息直接给出 Markdown 文件名和代码块行号。
+例如，`cargo test --locked -p helixdraw --doc guides::typesetting` 只运行排版说明中的示例。
+
 ## 归档与版本
 
 五个包共用 `[workspace.package].version`。根清单的 `[workspace.dependencies]` 用精确版本引用同批子包。
