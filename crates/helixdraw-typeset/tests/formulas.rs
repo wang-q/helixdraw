@@ -526,3 +526,34 @@ fn continued_fractions_only_drop_the_trailing_null_fence() {
         );
     }
 }
+
+#[test]
+fn integral_limits_follow_the_slant_in_display_and_move_to_the_side_inline() {
+    use helixdraw_ir::MathPart;
+    use helixdraw_typeset::typeset;
+    let integral = scripts(operator("∫"), Some(ord('1')), Some(ord('0')));
+    let layout = |style| {
+        let result =
+            typeset(std::slice::from_ref(&integral), 20., BLACK, style).unwrap();
+        let digit = |target| {
+            result
+                .parts
+                .iter()
+                .find_map(|part| match part {
+                    MathPart::Glyph { ch, at, size, .. } if *ch == target => {
+                        assert_eq!(*size, 14.);
+                        Some(*at)
+                    }
+                    _ => None,
+                })
+                .unwrap()
+        };
+        (digit('1'), digit('0'))
+    };
+    let (top, bottom) = layout(MathStyle::Display);
+    assert!(top.y > 0. && bottom.y < 0.);
+    assert!(top.x > bottom.x);
+    let (sup, sub) = layout(MathStyle::Inline);
+    assert!(sup.x > top.x && sub.x > bottom.x);
+    assert!(sup.y < top.y && sub.y > bottom.y);
+}
