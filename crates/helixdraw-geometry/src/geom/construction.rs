@@ -403,4 +403,56 @@ mod tests {
             start = to;
         }
     }
+
+    #[test]
+    fn open_hobby_knots_on_a_line_use_one_third_of_each_chord() {
+        let knots = [0., 3., 12., 18.].map(|x| P::new(x, 2. * x + 1.));
+        let path = hobby(&knots, false).unwrap();
+        assert_eq!(path.segs.len(), knots.len() - 1);
+        for (pair, segment) in knots.windows(2).zip(path.segs) {
+            let d = (pair[1].x - pair[0].x) / 3.;
+            assert_eq!(
+                segment,
+                Seg::Curve {
+                    c1: pair[0].shifted(d, 2. * d),
+                    c2: pair[1].shifted(-d, -2. * d),
+                    to: pair[1],
+                }
+            );
+        }
+        assert_eq!(
+            hobby(&knots[..2], false).unwrap().segs,
+            [Seg::Line(knots[1])]
+        );
+    }
+
+    #[test]
+    fn closed_hobby_controls_do_not_depend_on_the_first_knot() {
+        let mut knots = [
+            P::new(-3., 1.),
+            P::new(4., -1.),
+            P::new(7., 1.),
+            P::new(-1., 6.),
+        ];
+        let path = hobby(&knots, true).unwrap();
+        assert_eq!(path.segs.len(), knots.len());
+        for offset in 1..knots.len() {
+            knots.rotate_left(1);
+            let rotated = hobby(&knots, true).unwrap();
+            for (i, seg) in rotated.segs.iter().enumerate() {
+                let Seg::Curve { c1, c2, to } = *seg else {
+                    panic!()
+                };
+                let Seg::Curve { c1: a, c2: b, .. } =
+                    path.segs[(i + offset) % knots.len()]
+                else {
+                    panic!()
+                };
+                assert_eq!(to, knots[(i + 1) % knots.len()]);
+                assert!((a.x - c1.x).hypot(a.y - c1.y) < 1e-5);
+                assert!((b.x - c2.x).hypot(b.y - c2.y) < 1e-5);
+            }
+        }
+        assert!(hobby(&[knots[0], knots[1], knots[2], knots[0]], true).is_err());
+    }
 }
