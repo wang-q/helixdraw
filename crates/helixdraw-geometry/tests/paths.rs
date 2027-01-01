@@ -282,3 +282,29 @@ fn a_circle_cuts_a_long_diameter_and_a_cubic_in_travel_order() {
     assert!((d - 4.).abs() < 1e-5);
     assert_eq!(hits, [P::new(3., 4.), P::new(-3., 4.)]);
 }
+
+#[test]
+fn tick_fractions_agree_with_lines_projected_into_an_offset_viewport() {
+    use helixdraw_geometry::axis::{fraction, nice};
+
+    let data = Bounds {
+        min: P::new(-10., 0.),
+        max: P::new(30., 1.),
+    };
+    let page = Bounds {
+        min: P::new(5., -3.),
+        max: P::new(85., 37.),
+    };
+    let matrix = geom::viewport(data, page).unwrap();
+    let step = nice(40. / 7.);
+    assert_eq!(step, 5.);
+    for i in 0..=8 {
+        let value = -10. + f64::from(i) * step;
+        let x = value as f32;
+        let grid = Subpath::new(P::new(x, 0.), vec![Seg::Line(P::new(x, 1.))], false);
+        let line = geom::transform_path(&grid, matrix).unwrap();
+        let tick = page.min.x + page.size().0 * fraction(value, [-10., 30.]) as f32;
+        assert_eq!(line.start, P::new(tick, page.min.y));
+        assert_eq!(line.segs, [Seg::Line(P::new(tick, page.max.y))]);
+    }
+}
