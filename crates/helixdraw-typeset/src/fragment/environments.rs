@@ -405,4 +405,61 @@ mod tests {
                 .all(|(_, p)| p.x == 85.)
         );
     }
+
+    #[test]
+    fn a_short_row_ends_at_the_written_separator_and_double_rules_span_the_table() {
+        let cell = Column::Cell {
+            anchor: Anchor::West,
+            before: None,
+            after: None,
+        };
+        let divider = Column::Rule { dashed: false };
+        let make = |baseline| Part::Tabular {
+            columns: vec![cell, divider, divider, cell, divider],
+            rows: vec![
+                TableRow {
+                    cells: vec![vec![Part::Text("a")], vec![Part::Text("bc")]],
+                    gap: 0.,
+                },
+                TableRow {
+                    cells: vec![vec![Part::Text("d")]],
+                    gap: 0.,
+                },
+            ],
+            rules: &[0, 2, 0],
+            baseline,
+        };
+        for baseline in [Baseline::Top, Baseline::Bottom, Baseline::Center] {
+            let block = typeset(&[make(baseline)], options()).unwrap();
+            let lines: Vec<_> = block
+                .row
+                .items
+                .iter()
+                .filter_map(|(item, _)| {
+                    let Item::Line { pts, style, .. } = item else {
+                        return None;
+                    };
+                    assert_eq!(style.width, 0.4);
+                    Some((pts[0], pts[1]))
+                })
+                .collect();
+            assert_eq!(lines.len(), 7);
+            assert_eq!(block.width, 44.);
+            for (a, b) in &lines[..2] {
+                assert_eq!((a.x, b.x, a.y), (0., 44., b.y));
+            }
+            assert!((lines[0].0.y - lines[1].0.y - 2.).abs() < 1e-5);
+            for ((a, b), x) in lines[2..].iter().zip([18., 20., 44., 18., 20.]) {
+                assert_eq!((a.x, b.x), (x, x));
+                assert!((a.y - b.y - 12.).abs() < 1e-5);
+            }
+            let words = labels(&block);
+            assert!((words[0].1.y - words[2].1.y - 14.4).abs() < 1e-5);
+            match baseline {
+                Baseline::Top => assert_eq!(words[0].1.y, 0.),
+                Baseline::Bottom => assert_eq!(words[2].1.y, 0.),
+                Baseline::Center => assert!((block.measure().half - 2.5).abs() < 1e-5),
+            }
+        }
+    }
 }
