@@ -484,4 +484,84 @@ mod tests {
             opts.metrics().axis_height
         );
     }
+
+    #[test]
+    fn upper_and_lower_limits_contribute_to_independent_dimensions() {
+        let opts = LayoutOptions::default();
+        let name = Node::OperatorName {
+            body: vec![ord('A')],
+            limits: true,
+            always_handle_sup_sub: true,
+        };
+        let top = crate::tests::group("12345");
+        let bottom = ord('g');
+        let set = |sup, sub| layout_op_with_limits(&name, sup, sub, &opts);
+        let base = set(None, None);
+        let upper = set(Some(&top), None);
+        let lower = set(None, Some(&bottom));
+        let both = set(Some(&top), Some(&bottom));
+        assert_eq!((upper.depth, lower.height), (base.depth, base.height));
+        assert!((both.depth - lower.depth).abs() < 1e-10);
+        assert_eq!(both.height, upper.height);
+        assert_eq!(both.width, upper.width);
+        assert!(
+            upper.width > base.width
+                && upper.height > base.height
+                && lower.depth > base.depth
+        );
+        let BoxContent::OpLimits {
+            base_shift,
+            sup_kern,
+            sub_kern,
+            ..
+        } = both.content
+        else {
+            panic!()
+        };
+        assert_eq!(base_shift, 0.);
+        assert!(sup_kern >= opts.metrics().big_op_spacing1);
+        assert!(sub_kern >= opts.metrics().big_op_spacing2);
+    }
+
+    #[test]
+    fn identical_integral_limits_are_offset_by_opposite_half_slants() {
+        use helixdraw_ir::MathDraw::Glyph;
+        let opts = LayoutOptions::default();
+        let integral = Node::Op {
+            limits: true,
+            always_handle_sup_sub: None,
+            suppress_base_shift: Some(false),
+            symbol: true,
+            name: Some("∫".into()),
+            body: None,
+        };
+        let digit = ord('1');
+        let op = layout_op_with_limits(&integral, Some(&digit), Some(&digit), &opts);
+        let BoxContent::OpLimits { slant, .. } = op.content else {
+            panic!()
+        };
+        assert!(slant > 0.);
+        let list = crate::to_display_list(&op);
+        let [
+            Glyph { y, .. },
+            Glyph {
+                x: upper,
+                y: top,
+                scale: a,
+                ..
+            },
+            Glyph {
+                x: lower,
+                y: bottom,
+                scale: b,
+                ..
+            },
+        ] = list.items[..]
+        else {
+            panic!()
+        };
+        assert!(top < y && y < bottom);
+        assert_eq!((a, b), (0.7, 0.7));
+        assert!((upper - lower - slant).abs() < 1e-9);
+    }
 }
