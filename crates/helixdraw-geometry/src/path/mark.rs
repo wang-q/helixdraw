@@ -471,4 +471,40 @@ mod tests {
         assert_eq!(m.style.stroke, None);
         assert_eq!(m.style.fill, Some(Paint::Solid(Rgba { a: 0.125, ..ink })));
     }
+
+    #[test]
+    fn named_marks_span_their_default_local_boxes() {
+        use ShapeKind::*;
+        for (name, kind, length, width) in [
+            (" Circle ", Circle, 8., 8.),
+            ("BOX", Square, 8., 8.),
+            ("diamond", Diamond, 10., 8.),
+            ("|", Bar, 0., 10.),
+            ("triangle", Triangle, 10., 7.5),
+            ("stealth", Stealth, 10., 7.5),
+            ("Kite", Kite, 10., 5.),
+            ("LaTeX", Latex, 10., 7.5),
+            (">", To, 10., 8.),
+        ] {
+            let spec = shape(name, Position::Fraction(0.5)).unwrap();
+            assert_eq!(spec.kind, kind);
+            let m = prepare(&spec, &Style::default(), (1., 0.), 1.);
+            let mut bounds = crate::Bounds::ORIGIN;
+            for cmd in m.cmds {
+                match cmd {
+                    Cmd::Move(p) | Cmd::Line(p) | Cmd::Curve(_, _, p) => {
+                        bounds.include(p)
+                    }
+                    Cmd::Close => {}
+                }
+            }
+            assert_eq!(bounds.min, P::new(-length / 2., -width / 2.), "{name}");
+            assert_eq!(bounds.max, P::new(length / 2., width / 2.), "{name}");
+            assert_eq!(m.style.stroke.is_some(), matches!(kind, Bar | To));
+        }
+        assert_eq!(parse_kind("square"), parse_kind("box"));
+        assert_eq!(parse_kind("bar"), parse_kind("|"));
+        assert_eq!(parse_kind("to"), parse_kind(">"));
+        assert!(parse_kind("triangle?").unwrap_err().contains("triangle?"));
+    }
 }
