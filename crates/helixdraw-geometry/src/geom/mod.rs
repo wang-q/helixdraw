@@ -2032,4 +2032,67 @@ mod tests {
             assert_eq!(eval(&backward, 1.).1, (-dir.0, -dir.1));
         }
     }
+
+    #[test]
+    fn slicing_cubics_preserves_the_parameterization_between_both_cuts() {
+        let (p0, c1, c2, p3) = (
+            P::new(-3., 4.),
+            P::new(10., 8.),
+            P::new(3., -7.),
+            P::new(4., 1.),
+        );
+        let whole = Seg::Cubic { p0, c1, c2, p3 };
+        for (start, end) in [(0., 0.6), (0.2, 0.8), (0.4, 1.)] {
+            let part = cubic_part(p0, c1, c2, p3, start, end).unwrap();
+            for t in [0., 0.25, 0.5, 1.] {
+                let (point, (x, y)) = eval(&part, t);
+                let (expected, (dx, dy)) = eval(&whole, start + t * (end - start));
+                assert!(dist(point, expected) < 1e-5);
+                assert!((x - dx).hypot(y - dy) < 1e-5);
+            }
+        }
+        for (a, b) in [(0.5, 0.5), (-0.2, 0.), (0.7, 1.1)] {
+            assert!(cubic_part(p0, c1, c2, p3, a, b).is_none());
+        }
+        let path = Path {
+            segs: vec![whole],
+            closed: false,
+        };
+        let piece = slice(&path, length(&path) * 0.25, length(&path) * 0.75).unwrap();
+        assert!((length(&piece) / length(&path) - 0.5).abs() < 1e-3);
+    }
+
+    #[test]
+    fn slicing_a_closed_arc_can_keep_a_straight_tail_of_the_diameter() {
+        let center = P::new(1., 1.);
+        let arc = Seg::Arc {
+            center,
+            r: 4.,
+            from: 0.,
+            sweep: -180.,
+        };
+        let path = Path {
+            segs: vec![arc],
+            closed: true,
+        };
+        let half = seg_length(&arc);
+        let part = slice(&path, half / 2., half + 3.).unwrap();
+        assert!(!part.closed);
+        assert_eq!(
+            part.segs[0],
+            Seg::Arc {
+                center,
+                r: 4.,
+                from: -90.,
+                sweep: -90.
+            }
+        );
+        assert!(dist(at(&part, 1.).unwrap().p, P::new(0., 1.)) < 1e-5);
+        let full = slice(&path, -2., half + 40.).unwrap();
+        assert!(full.closed);
+        assert_eq!(full.segs, path.segs);
+        assert!(slice_seg(&arc, 1., 2.).is_none());
+        assert!(slice(&path, half, half / 2.).is_none());
+        assert!(slice(&path, 0., f32::INFINITY).is_none());
+    }
 }
