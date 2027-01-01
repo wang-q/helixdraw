@@ -139,3 +139,68 @@ fn checked_consumers_reject_arrow_counts_beyond_the_ir_stack() {
         }
     }
 }
+
+#[test]
+fn panel_clips_limit_data_but_leave_labels_outside() -> Result<(), String> {
+    use helixdraw::ir::{
+        Anchor,
+        font::{Cut, Face},
+    };
+    let font = Font::builtin();
+    let ink = Rgba::rgb(0.1, 0.3, 0.7);
+    let mut items = Vec::new();
+    for x in [0., 110.] {
+        items.push(Item::Clip {
+            region: Box::new(Item::Rect {
+                min: P::new(x, 0.),
+                max: P::new(x + 100., 80.),
+                radius: 0.,
+                style: Style::default(),
+            }),
+            items: vec![Item::Line {
+                pts: vec![P::new(-100., 40.), P::new(300., 40.)],
+                closed: false,
+                style: Style {
+                    width: 8.,
+                    stroke: Some(ink),
+                    ..Style::default()
+                },
+            }],
+        });
+    }
+    let b = bounds_of(&items, font).unwrap();
+    assert_eq!(b.min, P::new(0., 0.));
+    assert_eq!(b.max, P::new(210., 80.));
+    for (pos, text) in [
+        (P::new(20., -20.), "Position"),
+        (P::new(220., 40.), "Legend"),
+    ] {
+        items.push(Item::Text {
+            pos,
+            text: text.into(),
+            size: 12.,
+            anchor: Anchor::West,
+            color: ink,
+            face: Face::Ui,
+            cut: Cut::Plain,
+            rotate: 0.,
+            text_length: None,
+        });
+    }
+    let bounds = bounds_of(&items, font).unwrap();
+    assert!(bounds.max.x > 220. && bounds.min.y < -20.);
+    assert_eq!((bounds.min.x, bounds.max.y), (0., 80.));
+    let view = Drawing {
+        items: &items,
+        font,
+        bounds,
+    };
+    let out = svg::to_svg_with_options(view, Default::default())?;
+    assert_eq!(out.matches("clip-path=").count(), 2);
+    let (_, after) = out.rsplit_once("</g>").unwrap();
+    assert!(after.contains(">Position<") && after.contains(">Legend<"));
+    let bytes = pdf::to_pdf(view)?;
+    let pdf = String::from_utf8_lossy(&bytes);
+    assert_eq!(pdf.lines().filter(|line| *line == "W").count(), 2);
+    Ok(())
+}
