@@ -798,4 +798,57 @@ mod tests {
             );
         }
     }
+
+    #[test]
+    fn cap_classification_distinguishes_fast_caps_and_drawn_line_ends() {
+        use TipKind::*;
+        for (kind, cut) in [
+            (ButtCap, 9.),
+            (RoundCap, 9.),
+            (TriangleCap, 9.),
+            (FastRound, 8.),
+            (FastTriangle, 8.),
+        ] {
+            let tip = Tip {
+                kind,
+                length: 8.,
+                ..Tip::head(2.)
+            };
+            assert!(tip.is_cap());
+            assert_eq!(tip.shorten(2.), cut);
+        }
+        assert!(!Tip::head(2.).is_cap());
+        assert!(!Tip::SPACE.is_open());
+        for (kind, offset) in [(To, 2.), (ClassicalRight, 1.2), (CmRight, 1.)] {
+            let tip = Tip {
+                kind,
+                length: 10.,
+                line: 2.,
+                ..Tip::head(3.)
+            };
+            assert_eq!(tip.pen(3.), 2.);
+            assert!((tip.shorten(3.) - tip.lead(3.) - offset).abs() < 1e-5);
+        }
+    }
+
+    #[test]
+    fn curve_placement_is_independent_of_the_shortening_mode() {
+        let mut heads = Heads {
+            quick_start: true,
+            ..Heads::default()
+        };
+        heads.start[0] = Tip {
+            mode: TipMode::Bend,
+            ..Tip::head(1.)
+        };
+        heads.nstart = 1;
+        assert!(heads.at(Arrow::Start)[0].mode.on_the_curve());
+        assert!(heads.cuts_quickly(Arrow::Start));
+        assert!(!heads.cuts_quickly(Arrow::End));
+        assert!(!heads.list(Arrow::End, 1.).0[0].mode.on_the_curve());
+        assert_ne!(heads.start, heads.end);
+        let mut tip = Tip::head(1.);
+        tip.inset = tip.length + 1.;
+        assert_eq!(tip.visual(), 0.);
+    }
 }
