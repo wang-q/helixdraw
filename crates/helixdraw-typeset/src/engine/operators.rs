@@ -26,11 +26,7 @@ pub(super) fn should_use_op_limits(base: &Node, options: &LayoutOptions) -> bool
     }
 }
 
-/// Lay out an Op node (without limits — standalone or nolimits mode).
-///
-/// In KaTeX, baseShift is applied via CSS `position:relative;top:` which
-/// does NOT alter the box dimensions. So we return the original glyph
-/// dimensions unchanged — the visual shift is handled at render time.
+/// Lay out an operator without stacked limits.
 pub(super) fn layout_op(
     name: Option<&str>,
     symbol: bool,
@@ -39,43 +35,25 @@ pub(super) fn layout_op(
     suppress_base_shift: bool,
     options: &LayoutOptions,
 ) -> LayoutBox {
-    let (mut base_box, _slant) = build_op_base(name, symbol, body, options);
-
-    // Center symbol operators on the math axis (TeX Rule 13a)
-    if symbol && !suppress_base_shift {
-        let axis = options.metrics().axis_height;
-        let shift = (base_box.height - base_box.depth) / 2.0 - axis;
-        if shift.abs() > 0.001 {
-            base_box.height -= shift;
-            base_box.depth += shift;
-        }
+    let (base, _) = build_op_base(name, symbol, body, options);
+    if suppress_base_shift {
+        return base;
     }
-
-    // For user-defined \mathop{content} (e.g. \vcentcolon), center the content
-    // on the math axis via a RaiseBox so the glyph physically moves up/down.
-    // The HBox emit pass keeps all children at the same baseline, so adjusting
-    // height/depth alone doesn't move the glyph.
-    if !suppress_base_shift && !symbol && body.is_some() {
-        let axis = options.metrics().axis_height;
-        let delta = (base_box.height - base_box.depth) / 2.0 - axis;
-        if delta.abs() > 0.001 {
-            let w = base_box.width;
-            // delta < 0 → center is below axis → raise (positive RaiseBox shift)
-            let raise = -delta;
-            base_box = LayoutBox {
-                width: w,
-                height: (base_box.height + raise).max(0.0),
-                depth: (base_box.depth - raise).max(0.0),
-                content: BoxContent::RaiseBox {
-                    body: Box::new(base_box),
-                    shift: raise,
-                },
-                color: options.color,
-            };
-        }
+    let shift = compute_op_base_shift(&base, symbol, body.is_some(), options);
+    if shift.abs() <= 0.001 {
+        return base;
     }
-
-    base_box
+    // The horizontal list aligns all baselines. Move the ink with the box.
+    LayoutBox {
+        width: base.width,
+        height: (base.height - shift).max(0.0),
+        depth: (base.depth + shift).max(0.0),
+        content: BoxContent::RaiseBox {
+            body: Box::new(base),
+            shift: -shift,
+        },
+        color: options.color,
+    }
 }
 
 /// Build the base glyph/text for an operator.
@@ -172,10 +150,25 @@ fn operator_glyph(glyph: Glyph, mode: Mode, options: &LayoutOptions) -> LayoutBo
     }
 }
 
-/// Compute the vertical shift to center an op symbol on the math axis (Rule 13).
-fn compute_op_base_shift(base: &LayoutBox, options: &LayoutOptions) -> f64 {
-    let metrics = options.metrics();
-    (base.height - base.depth) / 2.0 - metrics.axis_height
+/// Center symbols on the math axis (Rule 13). A custom operator made of a
+/// single glyph is a symbol too. Names and longer expressions keep their baseline.
+fn compute_op_base_shift(
+    base: &LayoutBox,
+    symbol: bool,
+    custom: bool,
+    options: &LayoutOptions,
+) -> f64 {
+    let single = match &base.content {
+        BoxContent::HBox(items) if custom => {
+            matches!(items.as_slice(), [child] if matches!(child.content, BoxContent::Glyph { .. }))
+        }
+        _ => false,
+    };
+    if symbol || single {
+        (base.height - base.depth) / 2.0 - options.metrics().axis_height
+    } else {
+        0.0
+    }
 }
 
 /// Resolve an op command name to its Unicode character.
@@ -228,11 +221,10 @@ pub(super) fn layout_op_with_limits(
     } else {
         build_op_base(name, symbol, body, options)
     };
-    // baseShift only applies to symbol operators (KaTeX: base instanceof SymbolNode)
-    let base_shift = if symbol && !suppress_base_shift {
-        compute_op_base_shift(&base_box, options)
-    } else {
+    let base_shift = if suppress_base_shift || is_operator_name {
         0.0
+    } else {
+        compute_op_base_shift(&base_box, symbol, body.is_some(), options)
     };
 
     layout_op_limits_inner(
@@ -470,5 +462,26 @@ mod tests {
         assert_eq!(codes, "sin");
         let explicit = layout_operatorname(&[ord('s'), ord('i'), ord('n')], &opts);
         assert_eq!(explicit.width, op.width);
+    }
+
+    #[test]
+    fn an_operator_name_stays_on_the_baseline_even_for_one_letter() {
+        let opts = LayoutOptions::default();
+        for name in ["A", r"\sin"] {
+            let named = layout_op(Some(name), false, None, false, false, &opts);
+            let plain = layout_op_text(name, &opts);
+            assert!(matches!(named.content, BoxContent::HBox(_)));
+            assert_eq!((named.height, named.depth), (plain.height, plain.depth));
+        }
+        let raised = layout_op(None, false, Some(&[ord('A')]), false, false, &opts);
+        let BoxContent::RaiseBox { body, shift } = raised.content else {
+            panic!()
+        };
+        assert!(shift < 0.);
+        assert_eq!(raised.width, body.width);
+        assert_eq!(
+            (raised.height - raised.depth) * 0.5,
+            opts.metrics().axis_height
+        );
     }
 }

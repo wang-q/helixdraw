@@ -318,3 +318,36 @@ fn size_changes_are_scoped_and_recover_the_outer_size() {
         [1., 0.5, 1., 1.]
     );
 }
+
+#[test]
+fn limits_preserve_the_baseline_of_a_custom_operator() {
+    let op = |body: &str, suppress| Node::Op {
+        limits: true,
+        always_handle_sup_sub: None,
+        suppress_base_shift: Some(suppress),
+        symbol: false,
+        name: None,
+        body: Some(body.chars().map(ord).collect()),
+    };
+    let offset = |layout: &MathLayout| glyph(layout, 'A').1 - layout.baseline;
+    let letter = draw(ord('A'));
+    let center = (letter.height - letter.depth) / 2. - letter.axis;
+    assert!(center > 0.);
+    // Only a single symbol should be centered on the axis. Multi-letter
+    // operators and explicitly unshifted bases use the surrounding baseline.
+    for (body, suppress, expected) in
+        [("A", false, center), ("A", true, 0.), ("AB", false, 0.)]
+    {
+        let plain = draw(op(body, suppress));
+        let limits = draw(scripts(op(body, suppress), Some(ord('n')), Some(ord('i'))));
+        for set in [&plain, &limits] {
+            let shift = offset(set);
+            assert!(
+                (shift - expected).abs() < 1e-9,
+                "{body}, suppress={suppress}, shift={shift}, expected={expected}"
+            );
+        }
+        assert!(glyph(&limits, 'n').1 < glyph(&limits, 'A').1);
+        assert!(glyph(&limits, 'i').1 > glyph(&limits, 'A').1);
+    }
+}

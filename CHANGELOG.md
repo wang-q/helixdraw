@@ -2,6 +2,8 @@
 
 ## Unreleased - ReleaseDate
 
+- Align single-glyph custom operators on the math axis with or without stacked
+  limits. Keep longer operators on the surrounding baseline.
 - Keep letters at their original positions under multi-character cancellation
   strokes.
 - Place root indices relative to the start of the radical box so wide indices
