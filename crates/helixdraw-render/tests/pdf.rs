@@ -141,7 +141,10 @@ fn empty_labels_need_no_font_and_unpainted_dots_need_no_path() {
     let bytes = pdf::to_pdf_with_metadata(page(&items), PdfMetadata::default()).unwrap();
     let s = String::from_utf8_lossy(&bytes);
     assert!(
-        !s.contains("/FontFile") && !s.contains("/ToUnicode") && !s.contains("/Info ")
+        !s.contains("/FontFile")
+            && !s.contains("/ToUnicode")
+            && !s.contains("/Type0")
+            && !s.contains("/Info ")
     );
     assert!(!s.lines().any(|l| l.ends_with(" c")));
     let bytes =
@@ -312,4 +315,76 @@ fn a_missing_glyph_on_a_later_page_identifies_the_face_and_codepoint() {
             assert!(error.contains("🌱") && error.contains("U+1F331"), "{error}");
         }
     }
+}
+
+#[test]
+fn true_type_subset_reduces_font_size_and_keeps_text_mappings() -> Result<(), String> {
+    let original = helixdraw_render::ir::font::bytes(Font::builtin());
+    let font = Font::from_bytes(original)?;
+    let items = [label(
+        "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789",
+    )];
+    let bytes = pdf::to_pdf(Drawing {
+        font: &font,
+        ..page(&items)
+    })?;
+    let pdf = String::from_utf8_lossy(&bytes);
+    let size = pdf
+        .split_once("/Length1 ")
+        .unwrap()
+        .1
+        .split_whitespace()
+        .next()
+        .unwrap()
+        .parse::<usize>()
+        .unwrap();
+    assert!(
+        size > 0 && size * 2 < original.len(),
+        "{size} of {}",
+        original.len()
+    );
+    assert!(pdf.contains("/ToUnicode") && pdf.contains("/Identity-H"));
+    assert!(pdf.contains("/CIDFontType2") && pdf.contains("/FontFile2"));
+    Ok(())
+}
+
+#[test]
+fn cff_font_uses_a_cid_type_zero_font_and_a_raw_cff_stream() -> Result<(), String> {
+    let font = Font::from_bytes(include_bytes!("fixtures/cff-subset.otf"))?;
+    let items = [label("Hello")];
+    let bytes = pdf::to_pdf(Drawing {
+        font: &font,
+        ..page(&items)
+    })?;
+    let pdf = String::from_utf8_lossy(&bytes);
+    assert!(pdf.lines().any(|l| l.trim() == "/Subtype /CIDFontType0"));
+    assert!(pdf.contains("/Subtype /CIDFontType0C"));
+    assert!(pdf.contains("/FontFile3"));
+    assert!(!pdf.contains("/CIDFontType2") && !pdf.contains("/CIDToGIDMap"));
+    Ok(())
+}
+
+#[test]
+fn a_missing_glyph_in_an_attached_bold_font_cannot_use_the_plain_face()
+-> Result<(), String> {
+    let bold = Font::from_bytes(include_bytes!("fixtures/cff-subset.otf"))?;
+    let family = Font::builtin().clone().with_bold(bold);
+    let mut items = [label("x")];
+    let draw = |items: &[Item]| {
+        pdf::to_pdf(Drawing {
+            font: &family,
+            ..page(items)
+        })
+    };
+    draw(&items)?;
+    let Item::Text { cut, .. } = &mut items[0] else {
+        unreachable!()
+    };
+    *cut = Cut::Bold;
+    let error = draw(&items).unwrap_err();
+    assert!(
+        error.contains("bold face") && error.contains("U+0078"),
+        "{error}"
+    );
+    Ok(())
 }
