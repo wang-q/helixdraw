@@ -181,3 +181,45 @@ fn the_rasterized_pen_rounds_only_the_outline() {
     assert!(pix.pixel(24, 50).unwrap().alpha() > 200);
     assert_eq!(pix.pixel(22, 50).unwrap().alpha(), 0);
 }
+
+#[test]
+fn a_nested_bezier_control_must_still_fit_after_conversion_to_pixels() {
+    // The em coordinate fits in f32. Scaling it by the formula size overflows.
+    let curve = MathDraw::Path {
+        x: 0.,
+        y: 0.,
+        fill: false,
+        color: BLACK,
+        commands: vec![
+            MathPath::MoveTo { x: 0., y: 0. },
+            MathPath::CubicTo {
+                x1: 0.3,
+                y1: 0.,
+                x2: 0.6,
+                y2: f64::from(f32::MAX) / 2.,
+                x: 1.,
+                y: 1.,
+            },
+        ],
+    };
+    let items = [Item::Opacity {
+        items: vec![formula(vec![curve], 0.)],
+        opacity: 0.7,
+        excluded: vec![],
+    }];
+    let page = page(&items);
+    assert!(!items[0].geometry_is_finite());
+    let err = svg::to_svg_with_options(page, Default::default()).unwrap_err();
+    assert!(err.contains("finite"));
+    assert_eq!(
+        svg::to_html_with_options(page, "Curve", Default::default()).unwrap_err(),
+        err
+    );
+    assert!(pdf::to_pdf(page).unwrap_err().contains("finite"));
+    #[cfg(feature = "png")]
+    assert!(
+        helixdraw_render::png::to_png(page, 1)
+            .unwrap_err()
+            .contains("finite")
+    );
+}
