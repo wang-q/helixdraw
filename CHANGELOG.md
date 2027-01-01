@@ -2,6 +2,8 @@
 
 ## Unreleased - ReleaseDate
 
+- Reject non-finite column spacing in text tables even when the last cell has
+  no trailing rule.
 - Keep small positive and negative SVG dash offsets from rounding to zero.
 - Split intersecting convex faces in the correct drawing order even if the
   first vertex repeats.

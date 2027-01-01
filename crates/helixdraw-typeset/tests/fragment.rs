@@ -482,3 +482,31 @@ fn a_bare_formula_loses_its_native_anchor_when_placed_in_a_column() {
     };
     assert!((pos.x + bare.measure().width - 30.).abs() < 1e-5);
 }
+
+#[test]
+fn invalid_column_padding_cannot_disappear_when_the_last_cell_has_no_rule() {
+    for (before, after) in [
+        (None, Some(f64::NAN)),
+        (Some(f64::INFINITY), None),
+        (None, Some(f64::NEG_INFINITY)),
+    ] {
+        let table = Part::Tabular {
+            columns: vec![Column::Cell {
+                anchor: helixdraw_ir::Anchor::West,
+                before,
+                after,
+            }],
+            rows: vec![TableRow {
+                cells: vec![vec![Part::Text("X")]],
+                gap: 0.,
+            }],
+            rules: &[0, 0],
+            baseline: Baseline::Top,
+        };
+        let result = typeset(&[table], options());
+        assert_eq!(
+            result.err().as_deref(),
+            Some("Expected finite table column spacing")
+        );
+    }
+}

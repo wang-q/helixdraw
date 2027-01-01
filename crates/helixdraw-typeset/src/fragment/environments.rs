@@ -103,17 +103,21 @@ impl Typesetter<'_> {
                 return Err("Expected table cells and a finite row gap".into());
             }
         }
-        if columns
-            .iter()
-            .any(|s| matches!(s, Column::Rule { dashed: true }))
-        {
-            return Err("Dashed rules are not supported in text tables".into());
+        let mut vertical = 0;
+        for column in columns {
+            match column {
+                Column::Cell { before, after, .. } => {
+                    if before.iter().chain(after).any(|gap| !gap.is_finite()) {
+                        return Err("Expected finite table column spacing".into());
+                    }
+                }
+                Column::Rule { dashed: true } => {
+                    return Err("Dashed rules are not supported in text tables".into());
+                }
+                Column::Rule { dashed: false } => vertical += 1,
+            }
         }
         let count = rows.iter().map(|r| r.cells.len()).max().unwrap_or(0);
-        let vertical = columns
-            .iter()
-            .filter(|s| matches!(s, Column::Rule { .. }))
-            .count();
         if count == 0
             || count > columns.len() - vertical
             || rules.len() != rows.len() + 1
@@ -261,7 +265,7 @@ mod tests {
     #[test]
     fn a_rule_count_larger_than_the_remaining_budget_fails_before_expansion() {
         use helixdraw_ir::{
-            Anchor, Rgba,
+            Rgba,
             font::{Cut, Face, Font},
         };
         let face = Typeface {
@@ -293,5 +297,41 @@ mod tests {
             .unwrap();
         assert!(err.contains("layout limit"));
         assert_eq!(setter.remaining, 3);
+    }
+
+    use super::super::{
+        tests::{labels, options},
+        typeset,
+    };
+    use helixdraw_ir::Anchor;
+
+    #[test]
+    fn signed_padding_moves_the_first_cell_and_the_next_columns_origin() {
+        let cell = |before, after| Column::Cell {
+            anchor: Anchor::West,
+            before: Some(before),
+            after: Some(after),
+        };
+        let table = |after| Part::Tabular {
+            columns: vec![cell(3., -1.), cell(2., after)],
+            rows: vec![TableRow {
+                cells: vec![vec![Part::Text("X")], vec![Part::Text("Y")]],
+                gap: 0.,
+            }],
+            rules: &[0, 0],
+            baseline: Baseline::Top,
+        };
+        let body = typeset(&[table(1.)], options()).unwrap();
+        assert_eq!(
+            labels(&body),
+            [("X", P::new(3., 0.)), ("Y", P::new(10., 0.))]
+        );
+        assert_eq!(body.width, 17.);
+        assert!(
+            typeset(&[table(f64::NAN)], options())
+                .err()
+                .unwrap()
+                .contains("column spacing")
+        );
     }
 }
