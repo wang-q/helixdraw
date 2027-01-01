@@ -116,6 +116,10 @@ fn pattern_instances_keep_distinct_references_and_backgrounds() {
     }
     assert_eq!(p.matches("/PatternType 1").count(), 5);
     assert_eq!(p.matches("/PaintType 1").count(), 5);
+    assert_eq!(p.matches("/TilingType 1").count(), 5);
+    assert!(p.contains("/BBox [0 0 6.326277 6.326277]"));
+    assert!(p.contains("/XStep 6.326277") && p.contains("/YStep 6.326277"));
+    assert!(p.contains("/Pattern cs") && p.contains("/P1 scn"));
     assert!(p.contains("/ca 0.5"));
 }
 
@@ -304,4 +308,73 @@ fn out_of_range_finite_color_channels_are_clamped_in_both_formats() {
     let (xml, pdf) = export(&[line]);
     assert!(xml.contains(r##"stroke="#ff0040""##));
     assert!(pdf.contains("1 0 0.25 RG"));
+}
+
+#[test]
+fn shading_fade_and_masked_tiles_each_get_one_soft_mask() {
+    let shade = Paint::Shade {
+        top: RED,
+        bottom: BLUE,
+        angle: 0.,
+    };
+    let fade = Fading::Side {
+        side: Side::South,
+        angle: 0.,
+    };
+    let dots = Paint::Pattern {
+        tile: Tile::Dots,
+        color: RED,
+    };
+    for (fill, mask) in [
+        (shade, None),
+        (Paint::Fade(RED), None),
+        (Paint::Solid(RED), Some(fade)),
+        (dots, Some(fade)),
+    ] {
+        let (_, p) = export(&[painted(fill, mask), painted(Paint::Solid(RED), None)]);
+        assert_eq!(p.matches("/S /Luminosity").count(), 1, "{fill:?}");
+        assert!(p.contains("/DeviceGray") && p.contains("/Group"));
+        assert!(p.contains("/SMask /None"));
+        if fill == dots {
+            assert!(p.contains("/PatternType 1"));
+        }
+    }
+}
+
+#[test]
+fn fading_and_a_parent_clip_release_their_masks_before_the_next_fill() {
+    let rect = |x, alpha, fading| Item::Rect {
+        min: P::new(x, 10.),
+        max: P::new(x + 20., 30.),
+        radius: 0.,
+        style: Style {
+            fill: Some(Paint::Solid(Rgba { a: alpha, ..RED })),
+            fading,
+            ..Style::default()
+        },
+    };
+    let clip = Item::Clip {
+        region: Box::new(Item::Rect {
+            min: P::new(0., 0.),
+            max: P::new(55., 40.),
+            radius: 0.,
+            style: Style::default(),
+        }),
+        items: vec![
+            rect(
+                5.,
+                1.,
+                Some(Fading::Side {
+                    side: Side::South,
+                    angle: 0.,
+                }),
+            ),
+            rect(30., 0.5, None),
+        ],
+    };
+    let (svg, pdf) = export(&[clip, rect(55., 0.25, None)]);
+    assert_eq!(svg.matches("mask=\"url(").count(), 1);
+    let after_fade = pdf.split_once("/ca 0.5").unwrap().1;
+    let before_outer = after_fade.split_once("/ca 0.25").unwrap().0;
+    assert!(before_outer.contains("/SMask /None"));
 }
