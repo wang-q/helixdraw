@@ -595,3 +595,22 @@ fn masks_skip_empty_ink_and_restart_after_nested_groups() {
     assert!(body.contains(r#"stroke-width="3""#));
     assert!(body.contains(r##"fill="#8000ff""##));
 }
+
+#[test]
+fn an_ellipse_keeps_its_radii_when_the_vertical_axis_is_reflected() {
+    let items = [Item::Ellipse {
+        center: P::new(10., 20.),
+        rx: 20.,
+        ry: 10.,
+        style: Style {
+            stroke: Some(Rgba::rgb(0., 0., 0.)),
+            ..Style::default()
+        },
+    }];
+    let xml = svg::to_svg(page(&items));
+    assert!(
+        xml.contains(r#"<ellipse cx="10" cy="-20" rx="20" ry="10""#),
+        "{xml}"
+    );
+    assert!(!xml.contains("<path "));
+}
