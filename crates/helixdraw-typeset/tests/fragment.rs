@@ -413,6 +413,56 @@ fn four_numbering_levels_are_available_and_overflow_is_diagnosed() {
 }
 
 #[test]
+fn bullets_and_a_formula_share_the_table_cell_and_move_with_its_baseline() {
+    let col = Column::Cell {
+        anchor: helixdraw_ir::Anchor::West,
+        before: None,
+        after: None,
+    };
+    let make = |baseline| Part::Tabular {
+        columns: vec![col, Column::Rule { dashed: false }, col],
+        rows: vec![
+            TableRow {
+                cells: vec![vec![Part::Text("A")], vec![formula(MathStyle::Inline)]],
+                gap: 0.25,
+            },
+            TableRow {
+                cells: vec![vec![Part::List {
+                    numbered: false,
+                    items: vec![vec![Part::Text("B"), formula(MathStyle::Inline)]],
+                }]],
+                gap: 0.,
+            },
+        ],
+        rules: &[1, 1, 1],
+        baseline,
+    };
+    for baseline in [Baseline::Top, Baseline::Center, Baseline::Bottom] {
+        let b = typeset(&[make(baseline)], options()).unwrap();
+        assert!(!b.is_formula());
+        let half = b.measure().half;
+        let row = b.into_row();
+        let lines = words(&row);
+        assert_eq!(lines.len(), 2);
+        match baseline {
+            Baseline::Top => assert_eq!(lines[0].2, 0.),
+            Baseline::Bottom => assert_eq!(lines[1].2, 0.),
+            Baseline::Center => assert!((half - 2.5).abs() < 1e-5),
+        }
+        let (Item::Circle { center, r, .. }, None) = &row.items[2] else {
+            panic!()
+        };
+        assert_eq!(*r, 1.5);
+        assert!(center.x < lines[1].1 && center.y > lines[1].2);
+        let (Item::Math { pos, .. }, _) = &row.items[4] else {
+            panic!()
+        };
+        assert_eq!(pos.y, lines[1].2);
+        assert_eq!(pos.x, lines[1].1 + 6.);
+    }
+}
+
+#[test]
 fn a_bare_formula_loses_its_native_anchor_when_placed_in_a_column() {
     let parts = [formula(MathStyle::Inline)];
     let bare = typeset(&parts, options()).unwrap();

@@ -257,4 +257,41 @@ mod tests {
             assert_eq!(roman(n), expected);
         }
     }
+
+    #[test]
+    fn a_rule_count_larger_than_the_remaining_budget_fails_before_expansion() {
+        use helixdraw_ir::{
+            Anchor, Rgba,
+            font::{Cut, Face, Font},
+        };
+        let face = Typeface {
+            face: Face::Mono,
+            cut: Cut::Plain,
+        };
+        let mut setter = Typesetter {
+            font: Font::builtin(),
+            face: face.face,
+            size: 12.,
+            color: Rgba::rgb(0., 0., 0.),
+            depth: 0,
+            input_budget: 3,
+            remaining: 5,
+            numbering: 0,
+        };
+        let row = TableRow {
+            cells: vec![vec![]],
+            gap: 0.,
+        };
+        let col = Column::Cell {
+            anchor: Anchor::Center,
+            before: None,
+            after: None,
+        };
+        let err = setter
+            .table(&[col], &[row], &[2, 4], Baseline::Top, face)
+            .err()
+            .unwrap();
+        assert!(err.contains("layout limit"));
+        assert_eq!(setter.remaining, 3);
+    }
 }
