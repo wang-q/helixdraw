@@ -198,4 +198,65 @@ mod tests {
         assert!(row.items.is_empty());
         assert_eq!(row.extents.up + row.extents.down, 0.);
     }
+
+    #[test]
+    fn a_row_advances_over_outer_spaces_but_fits_only_the_visible_run() {
+        let font = Font::builtin();
+        let run = MeasuredRun::new(" ab  ", Face::Mono, Cut::Italic, 10., font);
+        assert_eq!((run.lead, run.width, run.advance), (6., 12., 30.));
+        let mut row = MeasuredRow::default();
+        let ink = Rgba::rgb(0., 1., 0.);
+        row.push_run(&run, P::new(2., 3.), ink, font, true);
+        row.push_run(&run, P::new(2. + run.advance, 3.), ink, font, false);
+        assert_eq!(row.items.len(), 2);
+        for ((item, m), (x, length)) in
+            row.items.iter_mut().zip([(8., Some(12.)), (38., None)])
+        {
+            map_row_points(item, |p| P::new(-p.y, p.x));
+            let Item::Text {
+                text,
+                pos,
+                text_length,
+                cut,
+                ..
+            } = item
+            else {
+                panic!()
+            };
+            assert_eq!((text.as_str(), *cut), ("ab", Cut::Italic));
+            assert_eq!((*pos, *text_length), (P::new(-3., x), length));
+            assert_eq!(m.unwrap().width, 12.);
+        }
+        assert_eq!(row.extents.up, 9.35);
+        assert!((row.extents.down - 2.65).abs() < 1e-5);
+        assert_eq!(line_gap(10.), 12.);
+        assert_eq!(half_ex(Face::Mono, font, 10.), 2.3375);
+    }
+
+    #[test]
+    fn translating_row_decorations_moves_every_vertex_but_not_the_pen() {
+        let style = crate::Style::default();
+        let p = P::new(4., 3.);
+        let q = P::new(8., -2.);
+        let mut bullet = Item::Circle {
+            center: p,
+            r: 2.,
+            style: style.clone(),
+        };
+        let mut rule = Item::Line {
+            pts: vec![p, q],
+            closed: false,
+            style,
+        };
+        for item in [&mut bullet, &mut rule] {
+            map_row_points(item, |p| p.shifted(5., -1.));
+            assert_eq!(item.style().unwrap().width, 1.);
+        }
+        assert!(
+            matches!(bullet, Item::Circle {center,r,..} if center == P::new(9.,2.) && r == 2.)
+        );
+        assert!(
+            matches!(rule, Item::Line {pts,..} if pts == [P::new(9.,2.),P::new(13.,-3.)])
+        );
+    }
 }
