@@ -4,6 +4,14 @@
 pub fn fraction(v: f64, [lo, hi]: [f64; 2]) -> f64 {
     (v - lo) / (hi - lo)
 }
+
+#[test]
+fn reversed_limits_preserve_extrapolation() {
+    for (v, expected) in [(8., 0.), (5., 0.25), (-4., 1.), (-7., 1.25)] {
+        assert_eq!(fraction(v, [8., -4.]), expected);
+    }
+}
+
 #[test]
 fn euro_thresholds() {
     for (raw, want) in [(0.14, 0.1), (1.5, 2.), (3., 5.), (7., 10.), (20., 20.)] {

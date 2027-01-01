@@ -10,3 +10,16 @@ pub const PT: f32 = 60.0 * 2.54 / 72.27;
 
 /// One millimetre in logical pixels: sixty to the centimetre.
 pub const MM: f32 = 6.0;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn tex_points_and_millimetres_agree_over_an_inch() {
+        let points = 72.27 * PT;
+        let metric = 25.4 * MM;
+        assert!((points - metric).abs() < 0.0001);
+        assert!((metric - 152.4).abs() < 0.0001);
+    }
+}

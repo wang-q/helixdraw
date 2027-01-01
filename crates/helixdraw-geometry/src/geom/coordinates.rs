@@ -80,3 +80,32 @@ pub fn foot(p: P, through: P, onto: P) -> Option<P> {
         ((dot * dy - cross * dx) / d2) as f32,
     ))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn opposite_extremes_do_not_overflow_the_intermediate_displacement() {
+        let a = P::new(-f32::MAX, 7.);
+        let b = P::new(f32::MAX, 7.);
+        assert_eq!(along(a, b, Step::Part(0.5), None), Some(P::new(0., 7.)));
+        assert_eq!(
+            along(a, b, Step::Part(0.75), Some(0.)),
+            Some(P::new(f32::MAX / 2., 7.))
+        );
+        assert_eq!(along(b, a, Step::Part(1.), Some(360.)).unwrap().x, a.x);
+        assert_eq!(foot(a, P::new(13., 0.), b), Some(P::new(13., 7.)));
+    }
+
+    #[test]
+    fn a_foot_can_land_beyond_the_segment() {
+        let a = P::new(1., 2.);
+        let b = P::new(4., 6.);
+        assert_eq!(foot(a, P::new(3., 13.), b), Some(P::new(7., 10.)));
+        assert_eq!(foot(a, b, a), None);
+        assert_eq!(along(a, a, Step::Length(2.), None), None);
+        let p = polar(-90., 3.);
+        assert!(p.x.abs() < 1e-6 && (p.y + 3.).abs() < 1e-6);
+    }
+}
