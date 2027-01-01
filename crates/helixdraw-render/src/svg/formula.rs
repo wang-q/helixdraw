@@ -562,3 +562,167 @@ fn system_glyph(
     }
     false
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn path_commands_share_one_scale_and_offset() {
+        use PathCommand::*;
+        let mut out = String::new();
+        path_data(
+            &mut out,
+            -2.,
+            1.,
+            4.,
+            &[
+                MoveTo { x: 0., y: 0. },
+                LineTo { x: 1., y: 0. },
+                QuadTo {
+                    x1: 1.,
+                    y1: 1.,
+                    x: 2.,
+                    y: 2.,
+                },
+                CubicTo {
+                    x1: 0.,
+                    y1: 0.,
+                    x2: 0.25,
+                    y2: 0.5,
+                    x: 1.,
+                    y: -1.,
+                },
+                Close,
+            ],
+        );
+        assert_eq!(out, "M-2 1 L2 1 Q2 5 6 9 C-2 1 -1 3 2 -3 Z");
+    }
+
+    #[test]
+    fn formula_text_fallback_escapes_content_and_keeps_the_cut() {
+        let mut out = String::new();
+        let color = Color::with_alpha(2., -1., 0.5, 0.25);
+        for (ch, escaped) in [
+            ('<', "&lt;"),
+            ('>', "&gt;"),
+            ('&', "&amp;"),
+            ('"', "&quot;"),
+            ('中', "中"),
+        ] {
+            out.clear();
+            emit_glyph_text(
+                &mut out,
+                GlyphEmit {
+                    x: 0.5,
+                    y: 1.,
+                    scale: 0.75,
+                    font: FontId::MathBoldItalic,
+                    char_code: ch as u32,
+                    color: &color,
+                },
+                Scale {
+                    em: 16.,
+                    stroke_width: 1.,
+                },
+            );
+            assert!(
+                out.contains(r#"x="8" y="16" font-family="KaTeX_Math" font-size="12""#)
+            );
+            assert!(out.contains(
+                r#"font-weight="bold" font-style="italic" fill="rgba(255,0,128,0.25)""#
+            ));
+            assert!(out.ends_with(&format!(">{escaped}</text>")));
+        }
+    }
+
+    #[test]
+    fn fragment_extent_includes_ink_beyond_the_advance_and_keeps_the_baseline() {
+        let color = Color::rgb(0., 0., 0.);
+        let list = DisplayList {
+            baseline: 0.75,
+            axis: 0.25,
+            width: 2.,
+            height: 0.75,
+            depth: 0.25,
+            items: vec![
+                DisplayItem::Rect {
+                    x: -0.25,
+                    y: 0.125,
+                    width: 2.75,
+                    height: 0.5,
+                    color,
+                },
+                DisplayItem::Glyph {
+                    x: 0.,
+                    y: 0.,
+                    scale: 0.,
+                    font: FontId::MainRegular,
+                    char_code: 65,
+                    color,
+                },
+                DisplayItem::Path {
+                    x: 0.,
+                    y: 0.,
+                    commands: vec![],
+                    fill: true,
+                    color,
+                },
+            ],
+        };
+        let out = formula_fragment(&list, 16.);
+        assert_eq!(out.view_box, [-4., 0., 44., 16.]);
+        assert_eq!(out.ascent, 12.);
+        assert_eq!(
+            out.body,
+            r#"<rect x="-4" y="2" width="44" height="8" fill="rgba(0,0,0,1)"/>"#
+        );
+    }
+
+    #[test]
+    fn missing_cjk_and_emoji_have_one_visible_representation_per_glyph() {
+        let color = Color::with_alpha(1., 0., 0., 0.5);
+        for ch in ['文', '🌱', '\u{0378}'] {
+            let list = DisplayList {
+                baseline: 0.75,
+                axis: 0.25,
+                width: 1.,
+                height: 0.75,
+                depth: 0.25,
+                items: vec![DisplayItem::Glyph {
+                    x: 0.,
+                    y: 0.75,
+                    scale: 1.,
+                    font: FontId::CjkRegular,
+                    char_code: ch as u32,
+                    color,
+                }],
+            };
+            let frag = formula_fragment(&list, 16.);
+            assert_eq!(frag.view_box, [0., 0., 16., 16.]);
+            // Installed fonts vary. Preserve the original scalar when neither
+            // a bitmap nor an outline is available.
+            let body = frag.body;
+            if body.starts_with("<image ") {
+                assert!(
+                    body.contains("data:image/png;base64,")
+                        && body.contains("opacity=\"0.5\"")
+                );
+            } else {
+                assert!(body.contains("rgba(255,0,0,0.5)"));
+                if body.starts_with("<text ") {
+                    assert!(body.ends_with(&format!(">{ch}</text>")));
+                    assert!(body.contains("font-family=\"sans-serif\""));
+                } else {
+                    assert!(body.starts_with("<path d=\"M"));
+                }
+            }
+            assert_eq!(
+                body.matches("<path ").count()
+                    + body.matches("<image ").count()
+                    + body.matches("<text ").count(),
+                1
+            );
+        }
+    }
+}
