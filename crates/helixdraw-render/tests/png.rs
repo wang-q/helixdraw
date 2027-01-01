@@ -260,7 +260,10 @@ fn dashes_and_outlined_arrowheads_keep_separate_pens() {
         closed: false,
         style,
     }]);
-    assert_eq!(pix.pixel(4, 20).unwrap().red(), 255);
+    // Each cap extends the first dash from [2, 6] to [1, 7].
+    for x in [1, 4, 6] {
+        assert_eq!(pix.pixel(x, 20).unwrap().red(), 255);
+    }
     assert_eq!(pix.pixel(9, 20).unwrap().alpha(), 0);
     assert!(pix.pixel(33, 15).unwrap().blue() > 180);
 }

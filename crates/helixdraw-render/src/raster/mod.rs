@@ -861,4 +861,32 @@ mod tests {
                 .all(|p| p.alpha() == 0)
         );
     }
+
+    #[test]
+    fn butt_round_and_square_caps_cover_different_parts_of_the_endpoint() {
+        let render = |cap| {
+            pixels(&[Item::Line {
+                pts: vec![P::new(16., 16.), P::new(48., 16.)],
+                closed: false,
+                style: Style {
+                    stroke: Some(RED),
+                    width: 12.,
+                    cap,
+                    ..Style::default()
+                },
+            }])
+            .unwrap()
+        };
+        for (cap, edge, corner) in [
+            (Cap::Butt, 0, 0),
+            (Cap::Round, 255, 0),
+            (Cap::Rect, 255, 255),
+        ] {
+            let pix = render(cap);
+            for x in [11, 52] {
+                assert_eq!(pix.pixel(x, 16).unwrap().alpha(), edge, "{cap:?}");
+                assert_eq!(pix.pixel(x, 10).unwrap().alpha(), corner, "{cap:?}");
+            }
+        }
+    }
 }
