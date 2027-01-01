@@ -2,6 +2,8 @@
 
 ## Unreleased - ReleaseDate
 
+- Check direct workspace dependencies and exact sibling versions in addition
+  to the resolved feature trees.
 - Forbid unsafe Rust in all five packages, including examples and tests.
 - Add tested guides to [path sampling and framing](docs/DRAWING.md),
   [formula scaling and text placement](docs/TYPESETTING.md),

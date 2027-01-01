@@ -10,12 +10,14 @@ cargo fmt --all
 cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
 cargo test --locked --workspace
 cargo test --locked --workspace --all-features
+python3 -B -m unittest discover -s tools
 python3 tools/check_features.py
 RUSTDOCFLAGS="-D warnings" cargo doc --locked --workspace --all-features --no-deps
 ```
 
-[依赖检查](../tools/check_features.py)按包读取 `cargo tree`。IR、几何和排版的外部依赖只有
-`ttf-parser`。写出端不引入排版或语言前端，根包与写出端各自通过 `png` 启用光栅化依赖。
+[依赖检查](../tools/check_features.py)先用 `cargo metadata` 检查五个包的版本、工作区路径和[直接依赖](ARCHITECTURE.md#包的分工)。
+再用 `cargo tree --target all` 逐包核对传递依赖。IR、几何和排版的外部依赖只有 `ttf-parser`。
+写出端不引入排版或语言前端，根包与写出端各自通过 `png` 启用光栅化依赖。
 
 [构建工作流](../.github/workflows/build.yml)在 Linux、macOS 和 Windows 上运行全部特性的测试。
 Linux 还核对默认特性、最低工具链、WASM 和归档。单独复查最低工具链和 WASM 时可用下列命令。
