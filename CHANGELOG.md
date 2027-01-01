@@ -2,6 +2,8 @@
 
 ## Unreleased - ReleaseDate
 
+- Keep projecting square dash caps on scatter circles that cross the edge of a
+  clip.
 - Keep the short vertical relation at its original size inside a font
   selection.
 - Ignore nonprinting internal nodes when deciding whether a leading minus is

@@ -131,3 +131,49 @@ fn a_nested_explicit_raster_request_reports_the_missing_feature() {
     assert!(error.contains("png"));
     assert_eq!(error, pdf::to_pdf(scene).unwrap_err());
 }
+
+#[cfg(feature = "png")]
+#[test]
+fn clipped_dashes_keep_the_same_pixels_batched_and_expanded() -> Result<(), String> {
+    use helixdraw::{
+        ir::{Cap, Dash},
+        render::png,
+    };
+
+    let marks = scatter::circles(
+        vec![P::new(-7.25, 0.)],
+        Box::new(Disks {
+            radius: 3.,
+            radii: None,
+            colors: None,
+            style: Style {
+                stroke: Some(Rgba::rgb(1., 0., 0.)),
+                width: 8.,
+                cap: Cap::Rect,
+                dash: Dash::of(&[1., 0.5]),
+                ..Style::default()
+            },
+        }),
+        None,
+    );
+    let render = |items| {
+        let scene = [Item::Clip {
+            region: Box::new(Item::Rect {
+                min: P::new(0., -5.),
+                max: P::new(5., 5.),
+                radius: 0.,
+                style: Style::default(),
+            }),
+            items,
+        }];
+        png::to_png(page(&scene), 8)
+    };
+    let Item::Markers(batch) = &marks else {
+        unreachable!()
+    };
+    let expanded = render(batch.paths().collect())?;
+    let blank = render(vec![])?;
+    assert_ne!(expanded, blank, "a projecting cap should cross the clip");
+    assert!(render(vec![marks])? == expanded, "batch lost a visible cap");
+    Ok(())
+}

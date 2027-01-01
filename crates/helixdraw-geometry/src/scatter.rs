@@ -82,12 +82,16 @@ impl ClipBounds {
         batch: &Markers,
         font: &Font,
     ) -> impl Iterator<Item = (usize, Option<Bounds>)> {
-        // One measurement for all copies of the same transformed outline.
-        let outline = match (batch.kind(), self.0) {
-            (MarkerKind::Outline(mark), Some(_)) => {
-                crate::bounds::item_bounds(&mark.at(P::new(0., 0.)), font)
+        // The outline or stroke is shared even when individual radii vary.
+        let (outline, padding) = match (batch.kind(), self.0) {
+            (MarkerKind::Outline(mark), Some(_)) => (
+                crate::bounds::item_bounds(&mark.at(P::new(0., 0.)), font),
+                0.,
+            ),
+            (MarkerKind::Circles(d), Some(_)) => {
+                (None, crate::bounds::stroke_padding(&d.style))
             }
-            _ => None,
+            (_, None) => (None, 0.),
         };
         batch
             .centers()
@@ -103,7 +107,7 @@ impl ClipBounds {
                         max: P::new(p.x + b.max.x, p.y + b.max.y),
                     }),
                     MarkerKind::Circles(d) => {
-                        Some(Bounds::point(p).grow(d.radius_at(i) + d.style.edge()))
+                        Some(Bounds::point(p).grow(d.radius_at(i)).grow(padding))
                     }
                 };
                 let Some(mut b) = bounds else {
@@ -260,5 +264,39 @@ mod tests {
         assert_eq!(b.min.x, 0.);
         assert!((b.max.x - 5.52).abs() < 0.001);
         assert_eq!(b.min.y, -b.max.y);
+    }
+
+    #[test]
+    fn clipped_disks_use_the_stroke_padding_of_individual_circles() {
+        use crate::ir::{Cap, Dash};
+        let font = Font::builtin();
+        let clip = ClipBounds::new(Bounds::ORIGIN.grow(20.));
+        for cap in [Cap::Rect, Cap::Round] {
+            let Item::Markers(points) = circles(
+                vec![P::new(2., 5.), P::new(4., 6.)],
+                Box::new(Disks {
+                    radius: 1.,
+                    radii: Some(vec![1., 4.]),
+                    colors: None,
+                    style: Style {
+                        stroke: Some(crate::palette::text()),
+                        width: 4.,
+                        dash: Dash::of(&[1., 1.]),
+                        cap,
+                        ..Style::default()
+                    },
+                }),
+                None,
+            ) else {
+                panic!()
+            };
+            for (i, bounds) in clip.visible(&points, font) {
+                assert_eq!(bounds, crate::bounds::item_bounds(&points.at(i), font));
+            }
+            assert_eq!(
+                crop(&points, font, clip),
+                bounds_of(&points.paths().collect::<Vec<_>>(), font)
+            );
+        }
     }
 }

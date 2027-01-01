@@ -224,6 +224,11 @@ fn shape_bounds(item: &Item, font: &Font) -> Option<Bounds> {
     geometry_bounds(item, font)
 }
 
+/// A square cap on a dash can project beyond the ordinary stroke radius.
+pub(crate) fn stroke_padding(style: &Style) -> f32 {
+    Outline::stroke(style).pad()
+}
+
 /// The box of one item's geometry, whether or not anything is painted on it.
 ///
 /// A clip's region is read this way: a window that is not drawn is still a
@@ -283,7 +288,7 @@ pub fn geometry_bounds(item: &Item, font: &Font) -> Option<Bounds> {
                 max: *max,
             }
             .grow(if *radius > 0. {
-                Outline::stroke(style).pad()
+                stroke_padding(style)
             } else {
                 style.edge()
             }),
@@ -321,7 +326,7 @@ pub fn geometry_bounds(item: &Item, font: &Font) -> Option<Bounds> {
                 min: P::new(center.x - r, center.y - r),
                 max: P::new(center.x + r, center.y + r),
             }
-            .grow(Outline::stroke(style).pad()),
+            .grow(stroke_padding(style)),
         ),
         Item::Ellipse {
             center,
@@ -334,7 +339,7 @@ pub fn geometry_bounds(item: &Item, font: &Font) -> Option<Bounds> {
                 min: P::new(center.x - rx, center.y - ry),
                 max: P::new(center.x + rx, center.y + ry),
             }
-            .grow(Outline::stroke(style).pad()),
+            .grow(stroke_padding(style)),
         ),
         Item::Text {
             size,

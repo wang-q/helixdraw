@@ -138,3 +138,38 @@ fn the_page_budget_counts_the_filter_border_once_and_ignores_culled_images() {
     );
     assert!(scatter::measure(&batch, font, inside, 1).unwrap().is_some());
 }
+
+#[test]
+fn a_square_cap_can_enter_the_clip_without_the_dashed_circle_centerline() {
+    use helixdraw_ir::{Cap, Dash};
+    let font = Font::builtin();
+    let disks = Disks {
+        radius: 3.,
+        radii: None,
+        colors: None,
+        style: Style {
+            stroke: Some(palette::text()),
+            width: 8.,
+            cap: Cap::Rect,
+            dash: Dash::of(&[1., 0.5]),
+            ..Style::default()
+        },
+    };
+    let points = batch(scatter::circles(
+        vec![P::new(-7.25, 0.), P::new(-10., 0.)],
+        Box::new(disks),
+        None,
+    ));
+    let window = Bounds {
+        min: P::new(0., -5.),
+        max: P::new(5., 5.),
+    };
+    let clip = ClipBounds::new(window);
+    let visible = clip.paths(&points, font).collect::<Vec<_>>();
+    assert_eq!(visible.len(), 1);
+    let b = bounds_of(&visible, font).unwrap();
+    assert!(b.max.x > window.min.x);
+    let raster = scatter::measure(&points, font, clip, 8).unwrap().unwrap();
+    assert!(raster.bounds.max.x >= b.max.x);
+    assert_eq!(raster.bounds.min.x, -0.125);
+}
