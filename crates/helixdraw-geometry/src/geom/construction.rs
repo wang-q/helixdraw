@@ -455,4 +455,63 @@ mod tests {
         }
         assert!(hobby(&[knots[0], knots[1], knots[2], knots[0]], true).is_err());
     }
+
+    #[test]
+    fn a_joined_path_maps_lines_and_curve_controls_in_the_same_basis() {
+        let a = P::new(-1., 0.);
+        let b = P::new(0., 0.);
+        let c = P::new(1., 1.);
+        let d = P::new(2., 1.);
+        let line = Subpath::new(a, vec![Seg::Line(b)], false);
+        let turn = Subpath::new(
+            b,
+            vec![Seg::Curve {
+                c1: P::new(0., 1.),
+                c2: P::new(1., 0.),
+                to: c,
+            }],
+            false,
+        );
+        let extra = Subpath::new(d, vec![], false);
+        let path = merge_path(&[line, turn, extra], true).unwrap();
+        let basis = [P::new(10., 6.), P::new(0., 2.), P::new(-3., 1.)];
+        let mapped = project_plane(&path, basis).unwrap();
+        assert!(mapped.closed);
+        assert_eq!(mapped.start, P::new(10., 4.));
+        assert_eq!(
+            mapped.segs,
+            [
+                Seg::Line(P::new(10., 6.)),
+                Seg::Curve {
+                    c1: P::new(7., 7.),
+                    c2: P::new(10., 8.),
+                    to: P::new(7., 9.)
+                },
+                Seg::Line(P::new(7., 11.)),
+            ]
+        );
+        assert!(merge_path(&[path], false).is_err());
+    }
+
+    #[test]
+    fn viewport_maps_both_corners_and_rejects_a_collapsed_axis() {
+        let data = Bounds {
+            min: P::new(-2., 1.),
+            max: P::new(2., 4.),
+        };
+        let page = Bounds {
+            min: P::new(10., -9.),
+            max: P::new(22., -3.),
+        };
+        let diagonal = Subpath::new(data.min, vec![Seg::Line(data.max)], false);
+        let mapped = transform_path(&diagonal, viewport(data, page).unwrap()).unwrap();
+        assert_eq!(mapped.start, page.min);
+        assert_eq!(mapped.segs, [Seg::Line(page.max)]);
+        let flat = Bounds {
+            max: P::new(2., 1.),
+            ..data
+        };
+        assert!(viewport(data, flat).is_err());
+        assert!(viewport(flat, page).is_err());
+    }
 }
