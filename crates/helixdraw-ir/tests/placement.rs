@@ -260,3 +260,54 @@ fn a_padded_page_keeps_label_frames_and_picture_diagnostics_in_item_order() {
     assert_eq!((call.line, call.each_copy), (25, Some(2)));
     assert!(error.contains("U+000B"));
 }
+
+#[test]
+fn breaks_keep_punctuation_with_the_formula_in_a_mixed_caption() {
+    use helixdraw_ir::layout::break_at;
+
+    // A formula is the neighbor with no edge character in “图（x） 示例”.
+    assert!(!break_at(Some('（'), None, true));
+    assert!(!break_at(None, Some('）'), true));
+    assert!(break_at(Some('）'), Some('示'), true));
+    assert!(break_at(Some('示'), Some('例'), false));
+    assert!(break_at(Some('图'), None, false));
+    assert!(break_at(None, Some('示'), false));
+    assert!(break_at(Some('-'), Some('b'), false));
+    assert!(!break_at(Some('-'), Some('-'), false));
+}
+
+#[test]
+fn a_rule_follows_the_visible_run_to_the_next_baseline() {
+    use helixdraw_ir::layout::{half_ex, line_gap};
+
+    let font = Font::builtin();
+    let size = 20.;
+    let run = MeasuredRun::new(" 示例", Face::Ui, Cut::Plain, size, font);
+    let blank = MeasuredRun::new(" ", Face::Ui, Cut::Plain, size, font);
+    let mut row = MeasuredRow::default();
+    let base = P::new(0., 0.);
+    row.push_run(&blank, base, INK, font, false);
+    row.push_run(&run, base, INK, font, false);
+    assert_eq!(row.items.len(), 1);
+    let mut rule = Item::Line {
+        pts: vec![base, base.shifted(run.width, 0.)],
+        closed: false,
+        style: Style {
+            stroke: Some(INK),
+            ..Default::default()
+        },
+    };
+    let shift = |p: P| p.shifted(10., -line_gap(size));
+    map_row_points(&mut row.items[0].0, shift);
+    map_row_points(&mut rule, |p| {
+        shift(p).shifted(run.lead, half_ex(Face::Ui, font, size))
+    });
+    let placed = row.items[0].0.text_placement(font).unwrap();
+    let Item::Line { pts, .. } = rule else {
+        panic!()
+    };
+    assert_eq!(placed.origin.y, -24.);
+    assert_eq!(pts[0].x, placed.origin.x);
+    assert!((pts[1].x - placed.bounds.max.x).abs() < 1e-4);
+    assert!((pts[0].y - placed.origin.y - font.x_height() * size * 0.5).abs() < 1e-5);
+}
