@@ -47,10 +47,14 @@ fn turned_about(b: Bounds, degrees: f32, middle: P) -> Bounds {
 }
 
 /// Measure a slice of resolved items, or return `None` if it has no extent.
+///
+/// Use the same font as the one used to lay out text. To check untrusted
+/// coordinates, call [`checked_item_bounds`] on each top-level item first.
 pub fn bounds_of(items: &[Item], font: &Font) -> Option<Bounds> {
     measure(items.iter(), font)
 }
 
+/// Combine the extents of an iterator without collecting a slice.
 pub fn measure<'a>(
     items: impl Iterator<Item = &'a Item>,
     font: &Font,

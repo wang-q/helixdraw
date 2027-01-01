@@ -1,4 +1,5 @@
-//! Geometry and measurement of resolved drawing instructions.
+#![doc = include_str!("../README.md")]
+
 pub mod axis;
 pub mod bounds;
 pub mod geom;

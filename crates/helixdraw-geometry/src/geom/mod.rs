@@ -178,10 +178,12 @@ pub struct PathSampler<'a> {
     path: &'a Path,
     lengths: Vec<f64>,
     closing: Option<Seg>,
+    /// Total length in logical pixels, including the closing edge if needed.
     pub total: f32,
 }
 
 impl<'a> PathSampler<'a> {
+    /// Measure the segments once, retaining a borrow of the path.
     pub fn new(path: &'a Path) -> Self {
         let closing = closing_edge(path);
         let mut lengths = Vec::with_capacity(path.segs.len() + 2);
@@ -199,6 +201,7 @@ impl<'a> PathSampler<'a> {
         }
     }
 
+    /// Sample at a fraction of the total length. See [`at`] for boundary cases.
     pub fn at_fraction(&self, t: f32) -> Option<Hit> {
         if !t.is_finite() {
             return None;
@@ -206,6 +209,8 @@ impl<'a> PathSampler<'a> {
         self.at_distance(t.clamp(0.0, 1.0) * self.total)
     }
 
+    /// Sample at a distance in logical pixels, clamping to the path ends.
+    /// At a joint the incoming segment determines the tangent.
     pub fn at_distance(&self, distance: f32) -> Option<Hit> {
         if !distance.is_finite() || !self.total.is_finite() || self.total <= 0.0 {
             return None;
