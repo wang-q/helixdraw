@@ -2030,4 +2030,54 @@ mod tests {
             );
         }
     }
+
+    #[test]
+    fn source_mapping_checks_each_branch_before_writing_invisible_items() {
+        use crate::ir::{PicCall, SourceOrigin};
+        let dot = |visible| Item::Point {
+            name: String::new(),
+            pos: P::new(5., 3.),
+            dot: visible,
+            style: Style {
+                stroke: Some(RED),
+                ..Default::default()
+            },
+        };
+        let group = |items| Item::Opacity {
+            items,
+            opacity: 0.5,
+            excluded: vec![],
+        };
+        let items = [group(vec![dot(false)]), group(vec![dot(true)])];
+        let mut first = SourceOrigin::leaf(11, None);
+        let second = SourceOrigin::leaf(12, None);
+        let mut leaf = SourceOrigin::leaf(3, Some(4));
+        leaf.usepic = Some(PicCall {
+            line: 17,
+            each_copy: Some(8),
+        });
+        first.children = vec![SourceOrigin::leaf(2, None), leaf];
+        let mut origins = [first, second];
+        assert!(!source_map_matches(&items, &origins));
+        assert!(to_svg_with_source_map(page(&items), &origins).is_err());
+        let [first, second] = &mut origins;
+        second.children.push(first.children.pop().unwrap());
+        let svg = to_svg_with_source_map(page(&items), &origins).unwrap();
+        assert!(svg.contains("<g data-hxs-line=\"2\">\n</g>"));
+        assert!(svg.contains(concat!(
+            r#"<g data-hxs-line="3" data-hxs-each-copy="4" "#,
+            r#"data-hxs-usepic-line="17" data-hxs-usepic-each-copy="8">"#,
+            "\n<circle "
+        )));
+        assert_eq!(svg.matches("<circle ").count(), 1);
+        origins[1].children[0]
+            .children
+            .push(SourceOrigin::leaf(14, None));
+        assert!(to_svg_with_source_map(page(&items), &origins).is_err());
+        assert!(
+            to_svg_with_source_map(page(&items), &[])
+                .unwrap_err()
+                .contains("length")
+        );
+    }
 }
