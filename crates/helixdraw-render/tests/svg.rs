@@ -1,7 +1,8 @@
 //! Exercise the document writers with public IR only.
 use helixdraw_render::{
     ir::{
-        Anchor, Bounds, Drawing, FillRule, Item, P, PicCall, Rgba, SourceOrigin, Style,
+        Anchor, Bounds, Drawing, FillRule, Item, P, Paint, PicCall, Rgba, SourceOrigin,
+        Style,
         font::{Cut, Face, Font},
     },
     svg::{self, SvgOptions},
@@ -170,4 +171,33 @@ fn system_text_uses_the_requested_family_or_the_attached_cut() {
         ..page(&items)
     });
     assert!(out.contains(r#"font-weight="700" font-style="italic""#));
+}
+
+#[test]
+fn a_fallible_export_rejects_nonfinite_coordinates_and_paint_geometry() {
+    let mut items = [Item::Rect {
+        min: P::new(0., 0.),
+        max: P::new(4., 5.),
+        radius: f32::NAN,
+        style: Style::default(),
+    }];
+    assert!(svg::to_svg_with_options(page(&items), SvgOptions::default()).is_err());
+    let bad = Paint::Shade {
+        top: Rgba::rgb(1., 0., 0.),
+        bottom: Rgba::rgb(0., 0., 1.),
+        angle: f32::INFINITY,
+    };
+    if let Item::Rect { radius, style, .. } = &mut items[0] {
+        *radius = 0.;
+        style.fill = Some(bad);
+    }
+    assert!(svg::to_svg_with_subsets(page(&items)).is_err());
+    let b = Bounds::point(P::new(0., f32::NAN));
+    assert!(
+        svg::to_svg_with_fonts(Drawing {
+            bounds: b,
+            ..page(&[])
+        })
+        .is_err()
+    );
 }

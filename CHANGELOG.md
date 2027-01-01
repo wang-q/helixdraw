@@ -2,6 +2,8 @@
 
 ## Unreleased - ReleaseDate
 
+- Return an error from fallible SVG and HTML writers for non-finite page
+  bounds or drawing geometry.
 - Report invalid decoration pitches and empty amplitude lists before sampling
   a path.
 - Draw the complete semicircle of a circular harpoon arrowhead.

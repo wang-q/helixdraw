@@ -152,7 +152,7 @@ pub(crate) fn glyph(
 /// supply valid IR; this writer does not return validation diagnostics.
 ///
 /// # Panics
-/// Panics on invalid XML text or a failed scatter export. Use
+/// Panics on non-finite geometry, invalid XML text or a failed scatter export. Use
 /// [`to_svg_with_options`] for unchecked IR.
 pub fn to_svg(fig: Drawing<'_>) -> String {
     write_svg(fig, TextMode::System)
@@ -298,6 +298,9 @@ fn write_document(
     print: bool,
     mut insert: impl FnMut(usize, &mut String) -> Result<(), String>,
 ) -> Result<String, WriteError> {
+    if !fig.bounds.is_finite() || !fig.items.iter().all(Item::geometry_is_finite) {
+        return Err(WriteError::Output("SVG writer: non-finite geometry".into()));
+    }
     let xlink = if matches!(mode, TextMode::Outline(_)) {
         r#" xmlns:xlink="http://www.w3.org/1999/xlink""#
     } else {
@@ -1536,4 +1539,47 @@ fn html_reuses_svg_storage_when_the_header_fits() {
     assert!(page.contains("<title>A&amp;B</title>"));
     assert!(page.ends_with("</style>\n<svg>图</svg>\n"));
     assert_eq!(page.as_ptr(), storage);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn small_lengths_and_nearly_coincident_vertices_do_not_round_away() {
+        assert_eq!(length(0.0004), "0.0004");
+        assert_eq!(path_format([])(1.2345), "1.23");
+        let a = P::new(1., 2.);
+        assert_eq!(path_format([a, a])(1.2345), "1.23");
+        assert_eq!(path_format([a, a.shifted(0.001, 0.)])(1.2345), "1.2345");
+    }
+
+    #[test]
+    fn linear_shades_extend_to_both_edges_or_opposite_corners() {
+        for (angle, coords) in [
+            (0., [0.5, 0., 0.5, 1.]),
+            (45., [0., 0., 1., 1.]),
+            (90., [0., 0.5, 1., 0.5]),
+        ] {
+            let (a, b, c, d) = shade_line(angle);
+            let actual = [a, b, c, d].map(|v| v.parse::<f32>().unwrap());
+            assert_eq!(actual, coords, "{angle}");
+        }
+    }
+
+    #[test]
+    fn alt_text_requires_an_unlabeled_complete_svg_root() {
+        for s in [
+            "",
+            r#"<svg xmlns="http://www.w3.org/2000/svg""#,
+            r#"<svg xmlns="http://www.w3.org/2000/svg" aria-label="name">"#,
+        ] {
+            assert!(with_alt(s.to_owned(), "new").is_err());
+        }
+        assert!(
+            with_alt("<svg>".into(), "  ")
+                .unwrap_err()
+                .contains("empty")
+        );
+    }
 }
