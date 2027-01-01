@@ -203,3 +203,62 @@ impl RasterBudget {
         }))
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn clipped_outlines_charge_only_visible_pixels_and_rejection_keeps_the_budget() {
+        let font = Font::builtin();
+        let o = P::new(0., 0.);
+        let spec = mark::shape("square", mark::Position::Length(0.)).unwrap();
+        let Item::Markers(mut batch) = outline(
+            vec![o, P::new(100., 0.)],
+            &spec,
+            &Style::default(),
+            (1., 0.),
+            None,
+        ) else {
+            panic!()
+        };
+        let clip = ClipBounds::new(Bounds::point(o).grow(2.));
+        assert_eq!(clip.paths(&batch, font).count(), 1);
+        let mut budget = RasterBudget {
+            used: MAX_PIXELS - 36,
+        };
+        assert_eq!(budget.measure(&batch, font, clip, 2).err(), Some(TOO_LARGE));
+        let last = budget.measure(&batch, font, clip, 1).unwrap().unwrap();
+        assert_eq!((last.width, last.height), (6, 6));
+        assert_eq!(last.bounds, Bounds::point(o).grow(3.));
+        assert_eq!(budget.used, MAX_PIXELS);
+        translate(&mut batch, P::new(20., 0.));
+        assert!(budget.measure(&batch, font, clip, 1).unwrap().is_none());
+        assert!(measure(&batch, font, clip, 0).is_err());
+        assert!(request(&batch).is_none());
+    }
+
+    #[test]
+    fn nested_clip_envelopes_intersect_in_drawing_space() {
+        let o = P::new(0., 0.);
+        let region = Item::Clip {
+            region: Box::new(Item::Circle {
+                center: o,
+                r: 5.,
+                style: Style::default(),
+            }),
+            items: vec![],
+        };
+        let parent = Bounds {
+            min: P::new(0., -10.),
+            max: P::new(20., 10.),
+        };
+        let b = ClipBounds::new(parent)
+            .within(&region, Font::builtin(), 0.5)
+            .0
+            .unwrap();
+        assert_eq!(b.min.x, 0.);
+        assert!((b.max.x - 5.52).abs() < 0.001);
+        assert_eq!(b.min.y, -b.max.y);
+    }
+}
