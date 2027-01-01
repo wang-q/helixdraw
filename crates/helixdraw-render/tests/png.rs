@@ -490,3 +490,43 @@ fn ring_circle_and_directional_masks_fade_different_parts_of_the_same_fill() {
         assert_eq!(alpha(20) == 0, matches!(fade, Fading::Ring { .. }));
     }
 }
+
+#[test]
+fn a_two_cell_heatmap_keeps_its_grid_when_scaled_reflected_or_rotated() {
+    use helixdraw_render::{pdf, svg};
+    let bounds = Bounds {
+        min: PAGE.min,
+        max: P::new(40., 20.),
+    };
+    let view = Drawing {
+        bounds,
+        ..page(&[])
+    };
+    let data = [255, 0, 0, 255, 0, 0, 255, 255];
+    let image = || Raster::from_rgba(bounds, 2, 1, &data).unwrap();
+    let draw = |r: &Raster| {
+        Pixmap::decode_png(&png::render(view, 1, &[Layer::Image(r)]).unwrap()).unwrap()
+    };
+    assert_eq!(draw(&image()).pixel(19, 10).unwrap().red(), 255);
+    let smooth = image().interpolate(true);
+    assert!((1..255).contains(&draw(&smooth).pixel(19, 10).unwrap().red()));
+    let clip = Bounds {
+        min: PAGE.min,
+        max: P::new(25., 20.),
+    };
+    let flipped = smooth.place(0., true, false, Some(clip)).unwrap();
+    let reflected = draw(&flipped);
+    assert!(reflected.pixel(8, 10).unwrap().blue() > 200);
+    assert_eq!(reflected.pixel(26, 10).unwrap().alpha(), 0);
+    let rotated = draw(&image().place(180., false, false, None).unwrap());
+    assert_eq!(rotated.pixel(5, 10).unwrap().blue(), 255);
+
+    let xml = svg::to_print_svg(view, &[(0, &flipped)]).unwrap();
+    assert!(xml.contains("<clipPath") && xml.contains("matrix("));
+    assert!(xml.contains(r#"image-rendering="auto""#));
+    let bytes = pdf::to_pdf_with_rasters(view, &[(0, &flipped)]).unwrap();
+    let pdf = String::from_utf8_lossy(&bytes);
+    assert!(pdf.contains("/Interpolate true") && pdf.contains("/Width 2\n"));
+    assert!(Raster::from_rgba(bounds, 2, 1, &[]).is_err());
+    assert!(image().place(f32::NAN, false, false, None).is_err());
+}
