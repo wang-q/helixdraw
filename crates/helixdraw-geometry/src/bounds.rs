@@ -520,4 +520,97 @@ mod tests {
         assert!((b.min.x - 7.).abs() < 1e-5 && (b.max.x - 15.).abs() < 1e-5);
         assert!((b.min.y + 9.).abs() < 1e-5 && (b.max.y - 13.).abs() < 1e-5);
     }
+
+    #[test]
+    fn hidden_children_are_measured_for_overflow_but_do_not_expand_the_frame() {
+        let font = Font::builtin();
+        let region = Item::Rect {
+            min: P::new(-3., 2.),
+            max: P::new(7., 6.),
+            radius: 1.,
+            style: Default::default(),
+        };
+        let clip = |r| Item::Clip {
+            region: Box::new(region.clone()),
+            items: vec![Item::Ellipse {
+                center: P::new(25., 10.),
+                rx: r,
+                ry: 1.,
+                style: Style {
+                    include_geometry: true,
+                    ..Default::default()
+                },
+            }],
+        };
+        let group = |r| Item::Opacity {
+            items: vec![clip(2.), clip(r)],
+            excluded: vec![1],
+            opacity: 0.25,
+        };
+        assert_eq!(item_bounds(&region, font), None);
+        let frame = geometry_bounds(&region, font);
+        assert_eq!(checked_item_bounds(&group(8.), font), Ok(frame));
+        assert_eq!(item_bounds(&group(8.), font), frame);
+        assert!(!item_drawing_is_finite(&group(f32::NAN), font));
+        let overflow = group(f32::MAX);
+        assert!(overflow.geometry_is_finite());
+        assert_eq!(checked_item_bounds(&overflow, font), Err(NonFinite));
+    }
+
+    #[test]
+    fn temporary_pen_lifts_keep_cubic_extrema_without_joining_separate_runs() {
+        use crate::ir::Subpath;
+        let font = Font::builtin();
+        let style = Style {
+            stroke: Some(crate::palette::text()),
+            width: 2.,
+            ..Default::default()
+        };
+        let a = P::new(0., 0.);
+        let b = P::new(10., 0.);
+        let arch = Subpath::new(
+            a,
+            vec![Seg::Curve {
+                c1: P::new(0., 8.),
+                c2: P::new(10., 8.),
+                to: b,
+            }],
+            false,
+        );
+        let line =
+            Subpath::new(P::new(20., 0.), vec![Seg::Line(P::new(12., -3.))], false);
+        let path = Item::Path {
+            subpaths: vec![arch, line],
+            style,
+        };
+        let extent = Bounds {
+            min: P::new(-1., -4.),
+            max: P::new(21., 7.),
+        };
+        assert_eq!(checked_item_bounds(&path, font), Ok(Some(extent)));
+        assert_eq!(bounds_of(&[path], font), Some(extent));
+    }
+
+    #[test]
+    fn dot_bounds_require_ink_and_ignore_the_path_stroke_width() {
+        let p = P::new(3., -9.);
+        let point = |dot, stroke| Item::Point {
+            name: String::new(),
+            pos: p,
+            dot,
+            style: Style {
+                stroke,
+                width: 100.,
+                ..Default::default()
+            },
+        };
+        let font = Font::builtin();
+        let ink = Some(crate::palette::text());
+        assert_eq!(item_bounds(&point(false, ink), font), None);
+        assert_eq!(item_bounds(&point(true, None), font), None);
+        assert_eq!(
+            item_bounds(&point(true, ink), font),
+            Some(Bounds::point(p).grow(Item::DOT_RADIUS))
+        );
+    }
 }
