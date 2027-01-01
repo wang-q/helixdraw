@@ -927,4 +927,71 @@ mod tests {
             (2., 0.75, 0.75, 0.25)
         );
     }
+
+    #[test]
+    fn zero_width_and_smashed_roots_recover_only_the_ink_they_need() {
+        use crate::{
+            LayoutOptions,
+            engine::layout,
+            node::{Node, Overlap},
+            tests::ord,
+        };
+        let opts = LayoutOptions::default();
+        let g = ord('g');
+        let plain = layout(std::slice::from_ref(&g), &opts);
+        let phantom = layout(
+            &[Node::Phantom {
+                body: vec![g.clone()],
+            }],
+            &opts,
+        );
+        let vertical = layout(
+            &[Node::VPhantom {
+                body: Box::new(g.clone()),
+            }],
+            &opts,
+        );
+        for (b, width) in [(phantom, plain.width), (vertical, 0.)] {
+            let list = to_display_list(&b);
+            assert!(list.items.is_empty());
+            assert_eq!(
+                (list.width, list.height, list.depth),
+                (width, plain.height, plain.depth)
+            );
+        }
+        let smashed = Node::Smash {
+            body: Box::new(g),
+            smash_height: true,
+            smash_depth: true,
+        };
+        for alignment in [Overlap::Left, Overlap::Center, Overlap::Right] {
+            let root = layout(
+                &[Node::Lap {
+                    alignment,
+                    body: Box::new(smashed.clone()),
+                }],
+                &opts,
+            );
+            assert_eq!((root.width, root.height, root.depth), (0., 0., 0.));
+            let list = to_display_list(&root);
+            assert_eq!(list.baseline, 0.);
+            // A left overlap moves the origin by the full advance, including
+            // the italic correction. The other two only need the glyph width.
+            let metrics =
+                crate::metrics::get_char_metrics(FontId::MathItalic, 'g' as u32)
+                    .unwrap();
+            let width = if alignment == Overlap::Left {
+                plain.width
+            } else {
+                metrics.width
+            };
+            assert!((list.width - width).abs() < 1e-6, "{alignment:?}");
+            assert!((list.height - plain.height).abs() < 1e-6);
+            assert!((list.depth - plain.depth).abs() < 1e-6);
+            let [DisplayItem::Glyph { x, y, .. }] = list.items[..] else {
+                panic!()
+            };
+            assert!(x.abs() < 1e-6 && (y - list.height).abs() < 1e-6);
+        }
+    }
 }
