@@ -27,6 +27,28 @@ rustup target add wasm32-unknown-unknown
 cargo build --locked --workspace --all-features --target wasm32-unknown-unknown
 ```
 
+## 测试范围
+
+| 测试位置 | 核对内容 | 例子 |
+| --- | --- | --- |
+| 各包的 `src/` | 在实现旁核对计算结果、边界值和失败条件 | [三点定圆](../crates/helixdraw-geometry/src/geom/construction.rs)比较圆心和半径，三点共线时检查错误 |
+| 各子包的 `tests/` | 只用该包的公开接口和已有依赖组合输入，核对调用方能观察到的结果 | [PNG 写出](../crates/helixdraw-render/tests/png.rs)解码位图，比较蒙版两端的透明度 |
+| 根目录的 `tests/` | 通过 `helixdraw` 组合多个包，核对同一份图元在各写出端的表现 | [裁剪曲线](../tests/scene.rs)比较 SVG 画框、PDF 页面变换、PNG 尺寸和终端预览 |
+
+生成的[字形量度表](../crates/helixdraw-typeset/src/metrics/data.rs)由[读取它的模块](../crates/helixdraw-typeset/src/metrics/mod.rs)逐项核对。
+公式用排版节点构造，测试可在没有 HelixLang 和 HelixTeX 的环境中运行。
+
+下面三条命令分别运行表中的示例。按名称过滤时，检查结果中的用例名和通过数。
+
+```sh
+cargo test --locked -p helixdraw-geometry --lib geom::construction::tests
+cargo test --locked -p helixdraw-render --all-features --test png
+cargo test --locked -p helixdraw --all-features --test scene
+```
+
+修复缺陷时先运行能复现问题的用例，再核对受影响的目标。每个功能连同对应测试单独提交。
+一批工作结束时，按[本地核对](#本地核对)运行整个工作区的检查。
+
 ## 归档与版本
 
 五个包共用 `[workspace.package].version`。根清单的 `[workspace.dependencies]` 用精确版本引用同批子包。
