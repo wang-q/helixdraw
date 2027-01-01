@@ -20,6 +20,7 @@ impl P {
         Self::new(self.x + dx, self.y + dy)
     }
 
+    /// True when neither coordinate is infinite or NaN.
     pub fn is_finite(self) -> bool {
         self.x.is_finite() && self.y.is_finite()
     }

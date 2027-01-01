@@ -14,30 +14,48 @@ pub struct Markers {
 /// Sampling request and its source location for the figure's pixel budget.
 #[derive(Clone, Copy, Debug)]
 pub struct MarkerRaster {
+    /// Requested image pixels per logical pixel.
     pub scale: u32,
+    /// Source line supplied by the caller for diagnostics.
     pub line: u32,
+    /// Source column supplied by the caller for diagnostics.
     pub col: u32,
 }
 
+/// Geometry shared by a batch of [`Markers`].
 #[derive(Clone, Debug)]
 pub enum MarkerKind {
+    /// Place the same local path at every center.
     Outline(Box<crate::MarkerOutline>),
+    /// Place disks whose size and fill can vary between centers.
     Circles(Box<Disks>),
 }
 
 /// Only varying channels allocate storage per painted point.
 #[derive(Clone, Debug)]
 pub struct Disks {
+    /// Common radius in logical pixels when `radii` is absent.
     pub radius: f32,
+    /// One radius per center, in input order. Overrides `radius`.
     pub radii: Option<Vec<f32>>,
+    /// One solid fill per center, overriding the fill from `style`.
     pub colors: Option<Vec<Rgba>>,
+    /// Base fill and stroke for every disk.
     pub style: Style,
 }
 
 impl Disks {
+    /// Resolve the radius for zero-based index `i`.
+    ///
+    /// # Panics
+    /// Panics if a radius array is present and `i` is out of bounds.
     pub fn radius_at(&self, i: usize) -> f32 {
         self.radii.as_ref().map_or(self.radius, |rs| rs[i])
     }
+    /// Build a circle at `center` using the channels at index `i`.
+    ///
+    /// # Panics
+    /// Panics if `i` falls outside either supplied channel.
     pub fn at(&self, center: P, i: usize) -> Item {
         let mut style = self.style.clone();
         if let Some(colors) = &self.colors {
@@ -72,14 +90,17 @@ impl Markers {
         }
     }
 
+    /// Borrow the path or disk data without expanding the batch.
     pub fn kind(&self) -> &MarkerKind {
         &self.mark
     }
 
+    /// Sampling request with its source location, if the caller supplied one.
     pub fn request(&self) -> Option<MarkerRaster> {
         self.raster
     }
 
+    /// Move every center by the same delta, preserving marker size and order.
     pub fn translate(&mut self, delta: P) {
         for center in &mut self.centers {
             *center = center.shifted(delta.x, delta.y);
@@ -101,6 +122,10 @@ impl Markers {
         (0..self.centers.len()).map(|i| self.at(i))
     }
 
+    /// Expand the marker at the zero-based center index `i`.
+    ///
+    /// # Panics
+    /// Panics if `i` is outside [`Self::centers`].
     pub fn at(&self, i: usize) -> Item {
         let p = self.centers[i];
         match &self.mark {
@@ -111,6 +136,8 @@ impl Markers {
 
     // Shared outlines reach their extrema at the extreme centers.
     // Variable radii instead require the edges of every circle.
+    /// Return two items for measuring the bounds, or `None` for an empty batch.
+    /// The pair may be synthetic. Use [`Self::paths`] to paint actual markers.
     pub fn extremes(&self) -> Option<[Item; 2]> {
         let mut bounds = super::Bounds::point(*self.centers.first()?);
         match &self.mark {
@@ -147,8 +174,11 @@ pub enum Item {
     Markers(Box<Markers>),
     /// Isolated transparency group. Excluded child indices affect only measurement.
     Opacity {
+        /// Alpha multiplier applied once to the composited children.
         opacity: f32,
+        /// Children in paint order, including those excluded from measurement.
         items: Vec<Item>,
+        /// Zero-based child indices to omit when computing bounds.
         excluded: Vec<usize>,
     },
     /// Open or closed polyline.

@@ -43,6 +43,8 @@ pub fn geometry_is_finite(item: &Item) -> bool {
     item.geometry_is_finite()
 }
 
+/// Outer pen width in logical pixels, including the core of a double stroke.
+/// See [`Style::outer_width`] for its use when the stroke has no ink.
 pub fn outer_width(style: &Style) -> f32 {
     style.outer_width()
 }

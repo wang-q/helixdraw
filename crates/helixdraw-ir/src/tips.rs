@@ -269,6 +269,7 @@ impl Tip {
         }
     }
 
+    /// Check all tip dimensions and any flex amount for infinities and NaNs.
     pub fn geometry_is_finite(&self) -> bool {
         [
             self.length,

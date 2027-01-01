@@ -465,20 +465,30 @@ impl Dash {
 /// One resolved pen in logical pixels. It has no decorations or inner stroke.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Stroke {
+    /// Stroke ink, including its alpha channel.
     pub color: Rgba,
+    /// Width across the center line in logical pixels.
     pub width: f32,
+    /// Treatment of open ends and individual dash ends.
     pub cap: Cap,
+    /// Treatment of corners between segments.
     pub join: Join,
+    /// Miter limit as a multiple of the stroke width.
     pub miterlimit: f32,
+    /// Alternating lengths of ink and gaps. `None` gives a continuous stroke.
     pub dash: Option<Dash>,
+    /// Distance into the dash cycle at the start of the path.
     pub dashphase: f32,
 }
 
 /// Paint the same path once, filling before stroking.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct PaintPass {
+    /// Interior paint, or `None` to leave the interior untouched.
     pub fill: Option<Paint>,
+    /// Select the interior of overlapping contours.
     pub fillrule: FillRule,
+    /// Pen applied after the fill, or `None` to omit the outline.
     pub stroke: Option<Stroke>,
 }
 

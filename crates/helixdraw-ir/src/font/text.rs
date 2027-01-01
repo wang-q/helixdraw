@@ -576,6 +576,7 @@ pub fn same_faces(font: &Font, other: &Font) -> bool {
         && same(&font.italic, &other.italic)
 }
 
+/// Parse the first face of the supplied font, or return `None` on failure.
 pub fn face(font: &Font) -> Option<TtfFace<'_>> {
     TtfFace::parse(&font.bytes, 0).ok()
 }
@@ -619,6 +620,8 @@ pub fn file(kind: Face, font: &Font, cut: Cut) -> Option<&Font> {
     }
 }
 
+/// Return the file used for glyph outlines, including the bundled ASCII
+/// outlines for the fixed-width grid of [`Face::Mono`].
 pub fn outline_bytes(kind: Face, font: &Font, cut: Cut) -> &[u8] {
     if let Some(file) = file(kind, font, cut) {
         return bytes(file);
@@ -634,11 +637,14 @@ pub fn outline_bytes(kind: Face, font: &Font, cut: Cut) -> &[u8] {
     }
 }
 
+/// Parse the selected face at its default variation coordinates for measurement.
 pub fn metrics_font(kind: Face, font: &Font, cut: Cut) -> Result<TtfFace<'_>, String> {
     TtfFace::parse(outline_bytes(kind, font, cut), 0)
         .map_err(|_| format!("cannot read {kind:?} {cut:?} font"))
 }
 
+/// Select outlines for drawing. A plain bundled variable face uses weight
+/// 400, which can differ from the file's default weight.
 pub fn outline_font(kind: Face, font: &Font, cut: Cut) -> Result<TtfFace<'_>, String> {
     let mut face = metrics_font(kind, font, cut)?;
     // The bundled Noto faces start at 100 and 200. Match CSS normal.

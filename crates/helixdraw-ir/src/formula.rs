@@ -25,38 +25,58 @@ pub struct MathLayout {
 pub enum MathDraw {
     /// Draw a glyph outline at the given position.
     Glyph {
+        /// Horizontal position of the glyph origin in em.
         x: f64,
+        /// Distance down to the glyph's baseline in em.
         y: f64,
+        /// Glyph em size as a multiple of the formula em size.
         scale: f64,
+        /// Math face used for glyph lookup.
         font: FontId,
         /// Unicode character after layout, before mapping it to a font slot.
         char_code: u32,
+        /// Ink applied to the glyph outline.
         color: Rgba,
     },
     /// Draw a horizontal line (fraction bars, overlines, etc.).
     Line {
+        /// Left end of the rule in em.
         x: f64,
+        /// Distance down to the center line in em.
         y: f64,
+        /// Horizontal span in em.
         width: f64,
+        /// Full stroke width in em.
         thickness: f64,
+        /// Ink applied to the rule.
         color: Rgba,
         /// If true, render as a dashed line (for \hdashline).
         dashed: bool,
     },
     /// Draw a filled rectangle.
     Rect {
+        /// Left edge in em.
         x: f64,
+        /// Top edge measured down from the formula origin in em.
         y: f64,
+        /// Extent to the right in em.
         width: f64,
+        /// Extent downward in em.
         height: f64,
+        /// Interior paint.
         color: Rgba,
     },
     /// All contours of a path share a single nonzero fill or round stroke.
     Path {
+        /// Horizontal offset of the contour origin in em.
         x: f64,
+        /// Downward offset of the contour origin in em.
         y: f64,
+        /// Contours in the path's local frame, in drawing order.
         commands: Vec<MathPath>,
+        /// Fill with the nonzero winding rule. When false, use [`Self::OUTLINE_WIDTH`].
         fill: bool,
+        /// Ink for the fill or stroke.
         color: Rgba,
     },
 }
@@ -84,28 +104,47 @@ impl MathDraw {
 /// Local contour commands relative to the origin of a formula path.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum MathPath {
+    /// Start a contour without drawing a segment.
     MoveTo {
+        /// Start point, rightward in em.
         x: f64,
+        /// Start point, downward in em.
         y: f64,
     },
+    /// Draw a straight segment to the endpoint.
     LineTo {
+        /// Endpoint, rightward in em.
         x: f64,
+        /// Endpoint, downward in em.
         y: f64,
     },
+    /// Draw a cubic Bézier segment.
     CubicTo {
+        /// First control point, rightward in em.
         x1: f64,
+        /// First control point, downward in em.
         y1: f64,
+        /// Second control point, rightward in em.
         x2: f64,
+        /// Second control point, downward in em.
         y2: f64,
+        /// Endpoint, rightward in em.
         x: f64,
+        /// Endpoint, downward in em.
         y: f64,
     },
+    /// Draw a quadratic Bézier segment.
     QuadTo {
+        /// Control point, rightward in em.
         x1: f64,
+        /// Control point, downward in em.
         y1: f64,
+        /// Endpoint, rightward in em.
         x: f64,
+        /// Endpoint, downward in em.
         y: f64,
     },
+    /// Join the current contour to its most recent [`Self::MoveTo`].
     Close,
 }
 
@@ -152,30 +191,50 @@ pub struct Typeset {
 pub enum ProjectedMathPart<'a> {
     /// A character at its baseline origin and scaled em size.
     Glyph {
+        /// Glyph origin relative to the formula baseline.
         at: P,
+        /// Local em size in logical pixels, including script scaling.
         size: f32,
+        /// Face whose character map accepts `slot`.
         font: FontId,
         /// Character in the drawing, for example `𝑥`.
         ch: char,
         /// Character in the font's cmap, for example `x` in Math-Italic.
         slot: char,
+        /// Ink applied to the glyph outline.
         color: Rgba,
     },
     /// Horizontal rule starting at the left end of its center line.
     Rule {
+        /// Left endpoint in the baseline frame.
         at: P,
+        /// Horizontal length in logical pixels.
         width: f32,
+        /// Full stroke width in logical pixels.
         thickness: f32,
+        /// Use equal dashes and gaps scaled by [`MathDraw::DASH_FACTOR`].
         dashed: bool,
+        /// Ink applied to the rule.
         color: Rgba,
     },
     /// Filled rectangle with its bottom left corner at `at`.
-    Rect { at: P, size: P, color: Rgba },
+    Rect {
+        /// Bottom left in the baseline frame.
+        at: P,
+        /// Width and height in logical pixels.
+        size: P,
+        /// Interior paint.
+        color: Rgba,
+    },
     /// Contours sharing a fill or stroke.
     Path {
+        /// Borrowed contours transformed into baseline coordinates on iteration.
         cmds: ProjectedMathPath<'a>,
+        /// Fill the contours when true, stroke them otherwise.
         fill: bool,
+        /// Stroke width in logical pixels, ignored for fills.
         width: f32,
+        /// Ink for the fill or stroke.
         color: Rgba,
     },
 }

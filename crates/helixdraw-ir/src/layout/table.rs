@@ -6,21 +6,32 @@ use crate::Anchor;
 /// The order of columns and vertical rules, including adjacent rules.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Column {
+    /// Reserve space for a column of cells.
     Cell {
+        /// How to place a narrow cell within the width of the widest cell.
         anchor: Anchor,
+        /// Override the default left padding when this gap is included.
         before: Option<f64>,
+        /// Override the default right padding when this gap is included.
         after: Option<f64>,
     },
+    /// Add a vertical separator without consuming a cell.
     Rule {
+        /// Use a dashed rule instead of a continuous one.
         dashed: bool,
     },
 }
 
+/// One row's segment of a vertical separator, relative to the table's top left.
 #[derive(Debug, Clone)]
 pub struct VerticalRule {
+    /// Horizontal offset to the center of the stroke.
     pub x: f64,
+    /// Distance down to the start of the segment.
     pub y: f64,
+    /// Length of the segment, measured downward.
     pub height: f64,
+    /// True for a dashed rule.
     pub dashed: bool,
 }
 
@@ -36,9 +47,13 @@ pub struct Table {
     columns: Vec<Track>,
     separators: Vec<(usize, f64, bool)>,
     step: f64,
+    /// Total span of the columns, gaps and spaces between repeated rules.
     pub width: f64,
+    /// Depth reached by the rows and horizontal rules added so far.
     pub height: f64,
+    /// Pairs of center distance from the top and dashed flag, in drawing order.
     pub horizontal: Vec<(f64, bool)>,
+    /// Separator segments for cells present in each row.
     pub vertical: Vec<VerticalRule>,
 }
 

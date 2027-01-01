@@ -25,6 +25,7 @@ pub struct LineWidth<'a> {
 }
 
 impl<'a> LineWidth<'a> {
+    /// Start a line at zero advance. `size` is the em size in logical pixels.
     pub fn new(font: &'a Font, size: f32) -> Self {
         Self {
             font,
@@ -61,6 +62,7 @@ impl<'a> LineWidth<'a> {
         self.mono_chars = 0;
     }
 
+    /// Width so far in logical pixels, including the unfinished text run.
     pub fn width(&self) -> f32 {
         self.start + self.em * self.size
     }
@@ -69,7 +71,9 @@ impl<'a> LineWidth<'a> {
 /// Distances from one baseline. Formula boxes use f64 em, drawings use f32 pixels.
 #[derive(Clone, Copy, Default)]
 pub struct LineExtents<T> {
+    /// Distance from the baseline to the top.
     pub up: T,
+    /// Depth measured downward from the baseline.
     pub down: T,
 }
 
@@ -89,13 +93,18 @@ impl<T: PartialOrd> LineExtents<T> {
 /// operations for the center so pixel rounding agrees with the writers.
 #[derive(Clone, Copy)]
 pub struct Measure {
+    /// Horizontal advance in logical pixels.
     pub width: f32,
+    /// Ascent above the baseline.
     pub up: f32,
+    /// Descent below the baseline.
     pub down: f32,
+    /// Signed vertical offset from the baseline to the box center.
     pub half: f32,
 }
 
 impl Measure {
+    /// Pair an already measured advance with the face metrics at `size`.
     pub fn text(width: f32, face: Face, font: &Font, size: f32) -> Self {
         Self {
             width,
@@ -105,6 +114,7 @@ impl Measure {
         }
     }
 
+    /// Use a formula's measured ascent and descent to align it with text.
     pub fn formula(m: MathBox) -> Self {
         Self {
             width: m.width,

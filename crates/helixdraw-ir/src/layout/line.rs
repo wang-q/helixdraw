@@ -11,8 +11,11 @@ use crate::{
 /// the border left over is ragged either way).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Align {
+    /// Align the start of each line with the left edge.
     Left,
+    /// Center each line within the available width.
     Center,
+    /// Align the end of each line with the right edge.
     Right,
     /// Both edges flush: the gaps between words grow until the line reaches the
     /// column. TikZ's `justify` — `pgfmanual-en-tikz-shapes.tex:1057-1067`.
@@ -71,9 +74,13 @@ pub fn half_ex(face: Face, font: &Font, size: f32) -> f32 {
 
 /// Keep the unrounded advance independent of the visible, pixel-aligned run.
 pub struct MeasuredRun<'a> {
+    /// Text remaining after trimming whitespace at both ends.
     pub words: &'a str,
+    /// Advance of the leading whitespace in logical pixels.
     pub lead: f32,
+    /// Advance of `words` alone in logical pixels.
     pub width: f32,
+    /// Advance of the original text including leading and trailing whitespace.
     pub advance: f32,
     face: Face,
     cut: Cut,
@@ -81,6 +88,7 @@ pub struct MeasuredRun<'a> {
 }
 
 impl<'a> MeasuredRun<'a> {
+    /// Measure the visible text and retain the spacing of the complete run.
     pub fn new(text: &'a str, face: Face, cut: Cut, size: f32, font: &Font) -> Self {
         let words = text.trim();
         let advance = face.width(font, cut, text, size);
@@ -104,6 +112,9 @@ impl<'a> MeasuredRun<'a> {
         }
     }
 
+    /// Place the trimmed text at its left baseline origin. Add [`Self::lead`]
+    /// to the starting position first if necessary. `keep_width` records the
+    /// measured width on the item for writers that honor it.
     pub fn place(&self, pos: P, color: Rgba, rotate: f32, keep_width: bool) -> Item {
         Item::Text {
             pos,
@@ -124,11 +135,16 @@ impl<'a> MeasuredRun<'a> {
 pub struct MeasuredRow {
     // Text and formulas rotate around their own boxes. Table rules and list
     // markers follow the same transform directly in drawing coordinates.
+    /// Items in paint order. Rules and list markers placed directly in drawing
+    /// coordinates can use `None` for their measurement.
     pub items: Vec<(Item, Option<Measure>)>,
+    /// Largest ascent and descent among the measured items, in logical pixels.
     pub extents: LineExtents<f32>,
 }
 
 impl MeasuredRow {
+    /// Append the visible portion after its leading space. Set `more` to keep
+    /// the measured width when another run follows on the same line.
     pub fn push_run(
         &mut self,
         run: &MeasuredRun<'_>,
@@ -145,6 +161,7 @@ impl MeasuredRow {
         }
     }
 
+    /// Append an item with its baseline metrics and expand the row extents.
     pub fn push(&mut self, item: Item, measure: Measure) {
         self.extents.include(measure.up, measure.down);
         self.items.push((item, Some(measure)));

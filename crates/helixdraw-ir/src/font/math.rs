@@ -15,7 +15,11 @@ macro_rules! embedded_fonts {
         /// Font families used by math layout. CJK glyphs use system fallback.
         #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
         pub enum FontId {
-            $($id,)+
+            $(
+                #[doc = concat!("Bundled math face `KaTeX_", $name, ".ttf`.")]
+                $id,
+            )+
+            /// Fallback face for CJK characters. It has no bundled outlines.
             CjkRegular,
         }
 
@@ -30,6 +34,7 @@ macro_rules! embedded_fonts {
         }
 
         impl FontId {
+            /// Face name recorded in formula geometry, such as `Math-Italic`.
             pub fn as_str(self) -> &'static str {
                 match self {
                     $(Self::$id => $name,)+
@@ -114,6 +119,8 @@ impl FontId {
         Some([r.x_min, r.y_min, r.x_max, r.y_max].map(|v| f64::from(v) / em))
     }
 
+    /// Borrow the cached face. Returns `None` for the CJK fallback or an
+    /// unreadable font.
     pub fn face(self) -> Option<&'static Face> {
         let file = self.embedded()?;
         file.face

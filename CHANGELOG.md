@@ -2,6 +2,8 @@
 
 ## Unreleased - ReleaseDate
 
+- Explain the coordinate frames, font choices, measurements and marker
+  data used in the drawing IR.
 - Document PDF page layers, image sampling and terminal options in the API.
 - Report line coverage per library and attach annotated sources to the
   GitHub Actions run.

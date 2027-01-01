@@ -19,7 +19,9 @@ pub enum OutlineCommand {
 /// One local outline and frame shared by all centers in a scatter run.
 #[derive(Clone, Debug)]
 pub struct MarkerOutline {
+    /// Path commands relative to the local tip.
     pub cmds: Vec<OutlineCommand>,
+    /// Stroke and fill shared by every copy of the path.
     pub style: Style,
     /// Half the length along the local horizontal axis.
     pub lx: f32,
@@ -34,6 +36,7 @@ pub struct MarkerOutline {
 }
 
 impl MarkerOutline {
+    /// Apply the local frame and place its anchor at `center`.
     pub fn at(&self, center: P) -> Item {
         let (ax, ex, ey) = (self.ax, self.ex, self.ey);
         let map = |p: P| {
