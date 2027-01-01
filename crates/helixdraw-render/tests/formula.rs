@@ -529,3 +529,35 @@ fn each_part_uses_its_own_color_and_opacity() {
         }
     }
 }
+
+#[test]
+fn formula_unicode_survives_the_pdf_mapping_without_source_text() {
+    let symbols = [
+        (FontId::MainBold, '𝐀', "D835DC00"),
+        (FontId::MathItalic, '𝑥', "D835DC65"),
+        (FontId::TypewriterRegular, '𝟶', "D835DFF6"),
+        (FontId::AmsRegular, 'ℝ', "211D"),
+    ];
+    let runs = symbols
+        .iter()
+        .enumerate()
+        .map(|(i, &(font, ch, _))| MathDraw::Glyph {
+            font,
+            char_code: ch as u32,
+            color: BLACK,
+            x: i as f64 / 4.,
+            y: 0.75,
+            scale: 0.25,
+        })
+        .collect();
+    let items = [formula(runs, 0.)];
+    let bytes = pdf::to_pdf(page(&items)).unwrap();
+    let out = String::from_utf8_lossy(&bytes);
+    for (_, ch, code) in symbols {
+        assert!(
+            out.contains(&format!("> <{code}>")),
+            "missing mapping for {ch}"
+        );
+    }
+    assert!(!out.contains("/ActualText"));
+}

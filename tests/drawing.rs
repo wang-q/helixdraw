@@ -195,3 +195,61 @@ fn smashing_a_glyph_preserves_its_ink_without_reserving_line_height() {
     assert!(svg.body.contains("<path"));
     assert!((svg.view_box[3] - layout.metrics(16.).ascent).abs() < 1e-5);
 }
+
+#[test]
+fn pdf_subsets_follow_first_use_across_math_and_text_runs() -> Result<(), String> {
+    use helixdraw::typeset::node::AtomFamily;
+    let formula = |symbols: &str| Part::Math {
+        source: "",
+        style: MathStyle::Display,
+        body: symbols
+            .chars()
+            .map(|ch| {
+                let glyph = Glyph::new(ch);
+                match ch {
+                    '+' => Node::Atom {
+                        glyph,
+                        mode: Mode::Math,
+                        family: AtomFamily::Bin,
+                    },
+                    _ => Node::Ord {
+                        glyph,
+                        mode: Mode::Math,
+                    },
+                }
+            })
+            .collect(),
+    };
+    let font = Font::builtin();
+    let content = [formula("xxx+1"), Part::Text("x"), formula("x+111")];
+    let block = typeset(
+        &content,
+        Options {
+            font,
+            face: Face::Ui,
+            cut: Cut::Plain,
+            size: 16.,
+            color: Rgba::rgb(0., 0., 0.),
+            width: None,
+            align: Align::Left,
+        },
+    )?;
+    let items: Vec<_> = block.into_row().items.into_iter().map(|(i, _)| i).collect();
+    let view = Drawing {
+        items: &items,
+        bounds: geometry::bounds_of(&items, font).unwrap(),
+        font,
+    };
+    let bytes = pdf::to_pdf(view)?;
+    assert_eq!(bytes, pdf::to_pdf(view)?);
+    let output = String::from_utf8_lossy(&bytes);
+    assert_eq!(output.matches("/Subtype /Type0").count(), 3);
+    let mut faces: Vec<_> = output
+        .lines()
+        .filter(|line| line.ends_with(" Tf"))
+        .map(|line| line.split_whitespace().next().unwrap())
+        .collect();
+    faces.dedup();
+    assert_eq!(faces, ["/F1", "/F2", "/F3", "/F1", "/F2"]);
+    Ok(())
+}
