@@ -2097,4 +2097,141 @@ mod tests {
         assert!(slice(&path, half, half / 2.).is_none());
         assert!(slice(&path, 0., f32::INFINITY).is_none());
     }
+
+    fn vertical_run() -> Path {
+        Path {
+            segs: vec![Seg::Line {
+                a: P::new(2., 0.),
+                b: P::new(2., 32.),
+            }],
+            closed: false,
+        }
+    }
+
+    fn motif(kind: PatternKind) -> Pattern {
+        Pattern {
+            kind,
+            amplitudes: vec![3., 6.],
+            pitch: Pitch::Count(1),
+            start: 0.,
+            stop: 1.,
+            connect: false,
+        }
+    }
+
+    #[test]
+    fn decorated_vertical_paths_take_positive_offsets_to_the_left() {
+        use PatternKind::*;
+        let run = vertical_run();
+        for (kind, peak, trough) in [(Wave, 4, 12), (Zigzag, 1, 3), (Square, 1, 3)] {
+            let p = Pattern {
+                start: 0.25,
+                stop: 0.9,
+                pitch: Pitch::Length(16.),
+                connect: true,
+                ..motif(kind)
+            };
+            let Item::Line { pts, closed, .. } =
+                p.sample(&run, Default::default()).unwrap()
+            else {
+                panic!()
+            };
+            assert!(!closed);
+            assert_eq!(pts[..2], [P::new(2., 0.), P::new(2., 8.)]);
+            assert_eq!(pts[1 + peak].x, -1.);
+            assert_eq!(pts[1 + trough].x, 8.);
+            assert_eq!(pts[pts.len() - 2..], [P::new(2., 24.), P::new(2., 32.)]);
+        }
+        let teeth = zigzag(&run, 12., 3.).unwrap();
+        assert_eq!(teeth[1..3], [P::new(-1., 3.), P::new(5., 9.)]);
+        assert_eq!(teeth[6..], [P::new(2., 30.), P::new(2., 32.)]);
+        assert!(zigzag(&run, f32::from_bits(1), 2.).is_none());
+        assert!(zigzag(&run, 12., f32::NAN).is_none());
+    }
+
+    #[test]
+    fn closed_motifs_cross_the_seam_without_a_spoke() {
+        let mut run = vertical_run();
+        run.closed = true;
+        let Item::Line { pts, closed, .. } = motif(PatternKind::Square)
+            .sample(&run, Default::default())
+            .unwrap()
+        else {
+            panic!()
+        };
+        assert!(closed);
+        assert_eq!(
+            pts,
+            [
+                P::new(-1., 0.),
+                P::new(-1., 32.),
+                P::new(8., 32.),
+                P::new(8., 0.)
+            ]
+        );
+        let mut p = motif(PatternKind::Coil);
+        assert!(p.sample(&run, Default::default()).is_err());
+        p.pitch = Pitch::Count(2);
+        let Item::Path { subpaths, .. } = p.sample(&run, Default::default()).unwrap()
+        else {
+            panic!()
+        };
+        let sub = &subpaths[0];
+        assert!(sub.closed);
+        assert_eq!(sub.start, P::new(2., -8.));
+        assert_eq!(sub.segs.len(), 4);
+        assert!(matches!(sub.segs[3],IrSeg::Curve{to,..} if to==sub.start));
+    }
+
+    #[test]
+    fn coil_control_points_give_the_requested_midpoint_height_between_leads() {
+        let p = Pattern {
+            start: 0.25,
+            stop: 0.75,
+            connect: true,
+            ..motif(PatternKind::Coil)
+        };
+        let item = p.sample(&vertical_run(), Default::default()).unwrap();
+        let path = resolve(&item).unwrap();
+        let [Seg::Line { a, .. }, arch, Seg::Line { b, .. }] = path.segs.as_slice()
+        else {
+            panic!()
+        };
+        assert_eq!((*a, *b), (P::new(2., 0.), P::new(2., 32.)));
+        assert_eq!(eval(arch, 0.5).0, P::new(-1., 16.));
+        assert!(coil_arch(*a, *a, 1.).is_err());
+        assert!(coil_arch(*a, *b, f32::MAX).is_err());
+    }
+
+    #[test]
+    fn wave_sampling_rejects_excessive_counts_and_invalid_pitches() {
+        let run = vertical_run();
+        let mut p = motif(PatternKind::Wave);
+        let check = |p: &Pattern| p.sample(&run, Default::default()).unwrap_err();
+        for (pitch, message) in [
+            (Pitch::Count(6251), "100,000"),
+            (Pitch::Count(0), "cycle"),
+            (Pitch::Length(33.), "no complete"),
+            (Pitch::Length(-1.), "pitch"),
+        ] {
+            p.pitch = pitch;
+            assert!(check(&p).contains(message));
+        }
+        p.pitch = Pitch::Count(1);
+        p.amplitudes = vec![f32::NAN];
+        assert!(check(&p).contains("finite"));
+        p.amplitudes.clear();
+        assert!(check(&p).contains("amplitude"));
+        assert!(
+            p.sample(
+                &Path {
+                    segs: vec![],
+                    closed: false
+                },
+                Default::default()
+            )
+            .unwrap_err()
+            .contains("length")
+        );
+    }
 }
