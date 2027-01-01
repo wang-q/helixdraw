@@ -494,15 +494,12 @@ impl Face {
 }
 
 impl Face {
-    /// Advance of a full stop in this face, in em.
-    ///
-    /// Fira Mono's advance is 600/1000 em for every glyph it has, so one number
-    /// answers for the whole face — no table, and nothing to regenerate when the
-    /// subset changes.
+    /// Fixed cell width in em, shared with the SVG monospace stack.
+    /// The embedded Liberation Mono outlines round it to whole font units.
     pub(crate) const MONO_ADVANCE: f32 = 0.600;
-    /// Ascent of that face, from its `hhea`: 935/1000.
+    /// Ascent of the fixed grid in em.
     const MONO_ASCENT: f32 = 0.935;
-    /// Descent of that face, from its `hhea`: 265/1000.
+    /// Descent of the fixed grid in em.
     const MONO_DESCENT: f32 = 0.265;
 
     /// How wide `text` is at `size` in this cut, in logical pixels.

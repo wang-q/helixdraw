@@ -88,3 +88,62 @@ fn attached_faces_supply_their_own_advances() -> Result<(), String> {
     }
     Ok(())
 }
+
+#[test]
+fn named_cuts_measure_the_advance_in_the_selected_font_file() -> Result<(), String> {
+    use font::{Cut, Face, Font};
+    let ui = Font::builtin();
+    for (word, family) in [
+        ("sans", Face::Ui),
+        ("serif", Face::Serif),
+        ("mono", Face::Mono),
+    ] {
+        assert_eq!(Face::from_word(word), Some(family));
+        assert_eq!(family.word(), word);
+        for (cut_name, bold, italic) in [
+            ("plain", false, false),
+            ("bold", true, false),
+            ("italic", false, true),
+            ("bold-italic", true, true),
+        ] {
+            let cut = Cut::from_word(cut_name).unwrap();
+            assert_eq!(cut, Cut::new(bold, italic));
+            let face = font::metrics_font(family, ui, cut)?;
+            let outline = font::outline_font(family, ui, cut)?;
+            let mut em = 0.;
+            for ch in "Wi2.".chars() {
+                let id = face.glyph_index(ch).unwrap();
+                assert_eq!(outline.glyph_index(ch), Some(id));
+                let width = font::glyph_width(&face, id, ch);
+                assert_eq!(
+                    width,
+                    f32::from(face.glyph_hor_advance(id).unwrap())
+                        / f32::from(face.units_per_em())
+                );
+                if family == Face::Mono {
+                    // The outline's advance is rounded to a whole font unit.
+                    assert!((width - 0.6).abs() * f32::from(face.units_per_em()) <= 0.5);
+                    assert_eq!(family.advance(ui, ch), 0.6);
+                    em += 0.6;
+                } else {
+                    if cut == Cut::Plain {
+                        assert_eq!(family.advance(ui, ch), width);
+                    }
+                    em += width;
+                }
+            }
+            assert!(
+                (family.width(ui, cut, "Wi2.", 18.) - em * 18.).abs() < 1e-5,
+                "{word} {cut_name}"
+            );
+        }
+        assert!(family.ascent(ui) > family.x_height(ui) && family.x_height(ui) > 0.);
+        assert_eq!(
+            family.half(ui),
+            (family.ascent(ui) - family.descent(ui)) * 0.5
+        );
+    }
+    assert!(Cut::from_word("semibold").is_none());
+    assert!(Face::from_word("unknown").is_none());
+    Ok(())
+}
