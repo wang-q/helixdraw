@@ -947,4 +947,31 @@ mod tests {
             assert_eq!(boxed.width, left.width + inner.width + right.width);
         }
     }
+
+    #[test]
+    fn single_letter_script_placement_looks_through_groups_and_font_selection() {
+        use crate::tests::{group, ord};
+        let font = |body| Node::Font {
+            font: Some(FontId::MainBold),
+            body: Box::new(body),
+        };
+        let single = Node::OrdGroup {
+            body: vec![font(group("x"))],
+        };
+        assert!(is_character_box(&single));
+        assert!(!is_character_box(&font(group("xy"))));
+        let script = |base| {
+            let node = Node::SupSub {
+                base: Some(Box::new(base)),
+                sup: Some(Box::new(ord('2'))),
+                sub: None,
+            };
+            let b = layout_node(&node, &LayoutOptions::default());
+            let BoxContent::SupSub { sup_shift, .. } = b.content else {
+                panic!()
+            };
+            sup_shift
+        };
+        assert_eq!(script(single), script(font(ord('x'))));
+    }
 }

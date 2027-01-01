@@ -296,4 +296,47 @@ mod tests {
         ));
         assert!((bar.height + bar.depth - 0.675).abs() < 1e-9);
     }
+
+    #[test]
+    fn font_selection_reaches_side_scripts_but_keeps_large_operator_limits() {
+        let opts = LayoutOptions::default();
+        let scripted = |base| Node::SupSub {
+            base: Some(Box::new(base)),
+            sup: Some(Box::new(ord('2'))),
+            sub: Some(Box::new(ord('i'))),
+        };
+        let letter = layout_with_font(&scripted(ord('x')), FontId::MainBold, &opts);
+        let BoxContent::SupSub { base, sup, sub, .. } = letter.content else {
+            panic!()
+        };
+        for part in [base, sup.unwrap(), sub.unwrap()] {
+            assert!(matches!(
+                part.content,
+                BoxContent::Glyph {
+                    font_id: FontId::MainBold,
+                    ..
+                }
+            ));
+        }
+        let op = Node::Op {
+            limits: true,
+            always_handle_sup_sub: None,
+            suppress_base_shift: None,
+            symbol: true,
+            name: Some("∑".into()),
+            body: None,
+        };
+        let sum = layout_with_font(&scripted(op), FontId::MainBold, &opts);
+        let BoxContent::OpLimits { base, sup, sub, .. } = sum.content else {
+            panic!()
+        };
+        assert!(matches!(
+            base.content,
+            BoxContent::Glyph {
+                font_id: FontId::Size2Regular,
+                ..
+            }
+        ));
+        assert!(sup.is_some() && sub.is_some());
+    }
 }
