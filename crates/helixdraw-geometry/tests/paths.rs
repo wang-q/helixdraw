@@ -20,7 +20,15 @@ fn line(len: f32) -> geom::Path {
 fn three_knots_constrain_the_arc_and_the_interpolating_curve() {
     let (a, b, c) = (P::new(1., 0.), P::new(0., 1.), P::new(-1., 0.));
     assert_eq!(geom::circle_through(a, b, c).unwrap(), (P::new(0., 0.), 1.));
+    assert!(geom::circle_through(a, a, c).is_err());
     let arc = geom::arc_through(a, b, c).unwrap();
+    let forward = geom::bezier_through(a, b, c).unwrap();
+    let bridged = geom::merge_path(&[arc.clone(), forward], true).unwrap();
+    assert_eq!(bridged.segs.len(), 4);
+    assert_eq!(bridged.segs[2], Seg::Line(a));
+    assert!(bridged.closed);
+
+    // Reversing the second curve removes the need for a connecting line.
     assert!(matches!(arc.segs[0],Seg::Curve{to,..} if to==b));
     let curve = geom::bezier_through(c, b, a).unwrap();
     let Seg::Curve { c1, c2, to } = curve.segs[0] else {
@@ -38,6 +46,7 @@ fn hobby_closes_smoothly_and_a_two_knot_curve_stays_straight() {
     let a = P::new(1., 0.);
     let b = P::new(0., 1.);
     let c = P::new(-1., 0.);
+    assert!(geom::hobby(&[a, a], false).is_err());
     let path = geom::hobby(&[a, b, c], false).unwrap();
     let Seg::Curve { c1, c2, to } = path.segs[0] else {
         panic!()
@@ -46,6 +55,7 @@ fn hobby_closes_smoothly_and_a_two_knot_curve_stays_straight() {
     assert!((c1.y - 0.552285).abs() < 1e-4 && (c2.y - 1.).abs() < 1e-4);
     let ring = geom::hobby(&[a, b, c, P::new(0., -1.)], true).unwrap();
     assert!(ring.closed);
+    assert_eq!(ring.segs.len(), 4);
     assert!(
         matches!(ring.segs[3],Seg::Curve{to,c2,..} if to==a && (c2.x-1.).abs()<1e-5 && c2.y<0.)
     );
@@ -67,6 +77,7 @@ fn project_a_star_and_its_frame_onto_a_page() {
     assert_eq!(mapped.start, P::new(85., 17.));
     assert_eq!(mapped.segs.len(), 9);
     assert!(mapped.closed);
+    assert!(geom::polygon(P::new(1., 0.), 2, 1., 0.).is_err());
     let hex = geom::polygon(P::new(1., 0.), 6, 1., 0.).unwrap();
     let plane =
         geom::project_plane(&hex, [P::new(10., 10.), P::new(4., 2.), P::new(-4., 2.)])
