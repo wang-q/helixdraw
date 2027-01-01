@@ -2197,4 +2197,49 @@ mod tests {
             to_svg(page(&[]))
         );
     }
+
+    #[test]
+    fn primitive_lengths_survive_the_y_flip_even_below_coordinate_precision() {
+        let style = Style {
+            fill: Some(Paint::Solid(RED)),
+            ..Style::default()
+        };
+        let center = P::new(-3., 4.);
+        let items = [
+            Item::Rect {
+                min: P::new(1., -2.),
+                max: P::new(6., 3.),
+                radius: 0.001,
+                style: style.clone(),
+            },
+            Item::Ellipse {
+                center,
+                rx: 0.002,
+                ry: 2.,
+                style: style.clone(),
+            },
+            Item::Circle {
+                center,
+                r: 0.003,
+                style: style.clone(),
+            },
+            Item::Wedge {
+                center,
+                inner: 1.,
+                outer: 3.,
+                from: 0.,
+                to: 90.,
+                style,
+            },
+        ];
+        let xml = to_svg(page(&items));
+        for shape in [
+            r#"<rect x="1" y="-3" width="5" height="5" rx="0.001""#,
+            r#"<ellipse cx="-3" cy="-4" rx="0.002" ry="2""#,
+            r#"<circle cx="-3" cy="-4" r="0.003""#,
+            r#"<path d="M 0 -4 A 3 3 0 0 0 -3 -7 L -3 -5 A 1 1 0 0 1 -2 -4 Z""#,
+        ] {
+            assert!(xml.contains(shape), "{shape} in {xml}");
+        }
+    }
 }
