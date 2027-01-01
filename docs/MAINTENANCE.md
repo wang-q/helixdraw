@@ -34,6 +34,9 @@ RUSTDOCFLAGS="-D warnings" cargo doc --locked --workspace --all-features --no-de
 | WebAssembly | 用两组特性编译 `wasm32-unknown-unknown`，不执行浏览器测试 |
 | Archives and external consumers | 检查[五份归档](#归档与版本)，运行解包测试和独立调用项目 |
 
+[Dependabot](../.github/dependabot.yml)每周分别汇总 Cargo 依赖和 GitHub Actions 的版本更新。
+工作流用完整提交号引用 Action，行尾注释标明版本。合并依赖更新前核对最低 Rust 版本和归档检查的结果。
+
 在本地复查最低工具链和 WASM 时可用下列命令。
 
 ```sh
