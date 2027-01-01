@@ -156,16 +156,17 @@ fn an_empty_batch_does_not_expand_or_allocate_an_image() {
     check(Some(2));
 }
 
-#[cfg(feature = "png")]
 #[test]
-fn a_raster_does_not_hide_a_nonfinite_color_from_pdf() {
-    let items = [circles(
-        Some(1),
-        1.,
-        vec![Rgba::rgb(0., 0., 0.), Rgba::rgb(0., f32::NAN, 0.)],
-    )];
-    let error = pdf::to_pdf(page(&items)).expect_err("accepted NaN in second color");
-    assert!(error.contains("non-finite"));
+fn pdf_rejects_a_bad_marker_color_before_choosing_paths_or_a_raster() {
+    for scale in [None, Some(1)] {
+        let items = [circles(
+            scale,
+            1.,
+            vec![Rgba::rgb(0., 0., 0.), Rgba::rgb(0., f32::NAN, 0.)],
+        )];
+        let error = pdf::to_pdf(page(&items)).expect_err("accepted NaN in second color");
+        assert!(error.contains("non-finite"));
+    }
 }
 
 #[cfg(feature = "png")]

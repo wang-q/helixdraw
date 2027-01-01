@@ -142,4 +142,42 @@ mod tests {
             }));
         }
     }
+
+    #[test]
+    fn marker_colors_are_validated_before_expansion_or_rasterization() {
+        use crate::ir::{Disks, MarkerRaster};
+        use helixdraw_geometry::{mark, scatter};
+        let centers = vec![P::new(0., 0.); 2];
+        let red = Rgba::rgb(1., 0., 0.);
+        let request = Some(MarkerRaster {
+            scale: 2,
+            line: 4,
+            col: 1,
+        });
+        for (ink, valid) in [(red, true), (Rgba::rgb(0., 0., f32::NAN), false)] {
+            let mut shape = mark::shape("square", mark::Position::Length(0.)).unwrap();
+            shape.fill = Some(Some(ink));
+            let squares = scatter::outline(
+                centers.clone(),
+                &shape,
+                &Style::default(),
+                (1., 0.),
+                request,
+            );
+            let circles = scatter::circles(
+                centers.clone(),
+                Box::new(Disks {
+                    radius: 1.,
+                    radii: None,
+                    colors: Some(vec![red, ink]),
+                    style: Style::default(),
+                }),
+                request,
+            );
+            for batch in [squares, circles] {
+                assert!(batch.geometry_is_finite());
+                assert_eq!(pdf_values_are_finite(&batch), valid);
+            }
+        }
+    }
 }
