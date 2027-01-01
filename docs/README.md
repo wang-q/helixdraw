@@ -5,9 +5,11 @@
 
 ## 运行第一张图
 
-在仓库根目录运行[圆面积示例](../examples/area.rs)。示例使用随包字体，无需安装 TeX。
+用 Rust 1.97.1 或更高版本运行[圆面积示例](../examples/area.rs)。示例使用随包字体，无需安装 TeX。
 
 ```sh
+git clone https://github.com/wang-q/helixdraw.git
+cd helixdraw
 mkdir -p out
 cargo run --locked --example area > out/area.svg
 ```

@@ -7,14 +7,17 @@ exported as SVG, HTML, PDF or PNG, or previewed in a terminal.
 The library takes Rust values. It has no HXS compiler, expression evaluator,
 TeX parser, windowing system or GPU dependency.
 
-## Use a local checkout
+[User guide (中文)](https://wang-q.github.io/helixdraw/) · [Rust API](https://wang-q.github.io/helixdraw/api/)
 
-HelixDraw requires Rust 1.97.1 or later. From a Rust project next to this
-checkout, run
+## Install
+
+HelixDraw requires Rust 1.97.1 or later. In your Rust project, run
 
 ```sh
-cargo add helixdraw --path ../helixdraw
+cargo add helixdraw --git https://github.com/wang-q/helixdraw.git
 ```
+
+For a local checkout next to your project, use `cargo add helixdraw --path ../helixdraw`.
 
 ## Draw a disk
 
@@ -79,13 +82,13 @@ invalid XML text or unsupported output options as errors.
 
 ## Documentation
 
-The [user guide (中文)](docs/README.md) links to runnable examples for
+The [guides](docs/README.md) include runnable examples for
 [paths and framing](docs/DRAWING.md), [text and math](docs/TYPESETTING.md),
 [vector output](docs/OUTPUT.md) and [raster layers](docs/RASTER.md).
 See [architecture](docs/ARCHITECTURE.md) for the data flow and
 [maintenance](docs/MAINTENANCE.md) for local checks and packaging.
 
-To browse the manual and the API for all five crates together, run
+To build an offline copy of the manual and the API for all five crates, run
 `python3 tools/pages.py` from the repository root with Python 3.11 or later.
 Open `target/pages/index.html`. The build uses Rust, rustdoc and the Python
 standard library.

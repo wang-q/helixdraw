@@ -2,6 +2,8 @@
 
 ## Unreleased - ReleaseDate
 
+- Link the hosted guide and Rust API from the README and show how to use
+  HelixDraw directly from GitHub.
 - Check Cargo updates individually so Dependabot can read the root workspace
   manifest. Keep GitHub Actions updates grouped.
 - Provide a five-package API index and check links throughout the generated
