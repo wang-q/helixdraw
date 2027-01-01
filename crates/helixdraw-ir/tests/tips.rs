@@ -97,3 +97,15 @@ fn a_double_stroke_sizes_implicit_tips_without_replacing_explicit_ones() {
     style.tips = Tips::Never;
     assert!(!style.heads_drawn(100.));
 }
+
+#[test]
+fn implicit_triangle_stops_the_shaft_where_it_reaches_one_pen_width() {
+    let tip = Tip::head(1.);
+    assert_eq!(tip.kind, TipKind::Triangle);
+    assert_eq!(tip.length, 8.);
+    assert!((tip.width - 6.72).abs() < 1e-4);
+    assert!(tip.width_of > 0. && !tip.is_open());
+    let apex = 2. * (0.5 * tip.width / tip.length).atan().to_degrees();
+    assert!((apex - 45.56).abs() < 0.05);
+    assert!((tip.shorten(1.) - 8. / 6.72).abs() < 1e-4);
+}
