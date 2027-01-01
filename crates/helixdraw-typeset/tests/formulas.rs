@@ -605,3 +605,29 @@ fn the_radicand_height_selects_an_embedded_root_with_room_for_its_bar() {
         assert!((x + width - list.width).abs() < 1e-9);
     }
 }
+
+#[test]
+fn nested_fractions_shrink_to_scriptscript_size_and_stop_there() {
+    let frac = |numer, denom| Node::GenFrac {
+        numer: Box::new(numer),
+        denom: Box::new(denom),
+        left_delim: None,
+        right_delim: None,
+        continued: false,
+        has_bar_line: true,
+        bar_size: None,
+    };
+    let nodes = [frac(
+        frac(frac(frac(ord('1'), ord('2')), ord('3')), ord('4')),
+        frac(ord('5'), frac(ord('6'), frac(ord('7'), ord('8')))),
+    )];
+    for (style, outer) in [(MathStyle::Display, 0.7), (MathStyle::Inline, 0.5)] {
+        let list = prepare(&nodes, BLACK, style).unwrap();
+        let digits = ['1', '2', '3', '4', '5', '6', '7', '8'].map(|ch| glyph(&list, ch));
+        assert!(digits.windows(2).all(|pair| pair[0].1 < pair[1].1));
+        assert_eq!(
+            digits.map(|(_, _, scale)| scale),
+            [0.5, 0.5, 0.5, outer, outer, 0.5, 0.5, 0.5],
+        );
+    }
+}
