@@ -54,6 +54,11 @@ fn tagged_pages_share_a_font_but_keep_their_original_indices() {
     let s = String::from_utf8_lossy(&bytes);
     for tag in [
         "/Count 3",
+        "/Info ",
+        "/Marked true",
+        "/StructTreeRoot",
+        "/S /Figure",
+        "/K 0",
         "/Title (Report)",
         "/Author (Editor)",
         "/Subject (Plots)",
@@ -545,4 +550,111 @@ fn noisy_opaque_image_keeps_raw_rgb() {
         .flat_map(|&[r, g, b, _]| [r, g, b])
         .collect();
     assert!(bytes.windows(expected.len()).any(|data| data == expected));
+}
+
+#[test]
+fn a_single_page_is_deterministic_and_omits_unrequested_metadata() {
+    let items = [
+        Item::Line {
+            pts: vec![P::new(0., 0.), P::new(55., 0.)],
+            closed: false,
+            style: Style {
+                stroke: Some(BLUE),
+                width: 2.,
+                ..Style::default()
+            },
+        },
+        label("Hi"),
+    ];
+    let view = page(&items);
+    let bytes = pdf::to_pdf(view).unwrap();
+    assert!(bytes.starts_with(b"%PDF-") && bytes.trim_ascii_end().ends_with(b"%%EOF"));
+    assert_eq!(bytes, pdf::to_pdf(view).unwrap());
+    assert_eq!(bytes, pdf::to_pdf_pages(&[view]).unwrap());
+    assert_eq!(
+        bytes,
+        pdf::to_pdf_with_metadata(view, PdfMetadata::default()).unwrap()
+    );
+    assert!(!String::from_utf8_lossy(&bytes).contains("/Info "));
+    let title = PdfMetadata {
+        title: Some("Hi"),
+        ..Default::default()
+    };
+    let titled = pdf::to_pdf_with_metadata(view, title).unwrap();
+    let out = String::from_utf8_lossy(&titled);
+    assert!(out.contains("/Info ") && out.contains("/Title (Hi)"));
+    assert!(!out.contains("/Subject") && !out.contains("/Author"));
+}
+
+#[test]
+fn media_boxes_follow_page_order_and_fonts_are_shared_only_within_a_family() {
+    let first = [label("Alpha")];
+    let second = [label("Beta")];
+    let landscape = Drawing {
+        bounds: Bounds {
+            min: P::new(-10., -5.),
+            max: P::new(110., 55.),
+        },
+        ..page(&first)
+    };
+    let portrait = Drawing {
+        bounds: Bounds {
+            min: P::new(0., 0.),
+            max: P::new(60., 120.),
+        },
+        font: Font::builtin_serif(),
+        items: &second,
+    };
+    let views = [landscape, portrait, landscape];
+    let bytes = pdf::to_pdf_pages(&views).unwrap();
+    let out = String::from_utf8_lossy(&bytes);
+    assert_eq!(out.matches("/ToUnicode").count(), 2);
+    assert_eq!(out.matches("/FontFile2").count(), 2);
+    assert_eq!(out.matches("/MediaBox [").count(), views.len());
+    let points = 72. / (2.54 * 60.);
+    for (view, dict) in views.iter().zip(out.split("/MediaBox [").skip(1)) {
+        let fields = dict
+            .split_once(']')
+            .unwrap()
+            .0
+            .split_whitespace()
+            .map(|s| s.parse::<f32>().unwrap())
+            .collect::<Vec<_>>();
+        let (w, h) = view.size();
+        assert_eq!(fields.len(), 4);
+        assert_eq!(fields[..2], [0., 0.]);
+        assert!((fields[2] - w * points).abs() < 0.001, "{fields:?}");
+        assert!((fields[3] - h * points).abs() < 0.001, "{fields:?}");
+    }
+}
+
+#[cfg(feature = "png")]
+#[test]
+fn only_the_second_page_has_image_resources() {
+    use helixdraw_render::png::Raster;
+    let items = [label("Report")];
+    let view = page(&items);
+    let r = Raster::from_rgba(view.bounds, 1, 1, &[200, 0, 0, 255]).unwrap();
+    let mut pages = [PdfPage::new(view), PdfPage::new(view)];
+    pages[0].alt = Some("Cover");
+    pages[1].alt = Some("Heatmap");
+    let images = [(0, &r)];
+    pages[1].images = &images;
+    let bytes = pdf::to_pdf_document(&pages, Default::default()).unwrap();
+    let out = String::from_utf8_lossy(&bytes);
+    assert_eq!(out.matches("/Subtype /Image").count(), 1);
+    let dicts = out
+        .split("endobj")
+        .filter(|obj| obj.contains("/MediaBox"))
+        .collect::<Vec<_>>();
+    assert_eq!(dicts.len(), 2);
+    assert!(!dicts[0].contains("/XObject"));
+    assert!(dicts[1].contains("/XObject"));
+    let invalid = [(items.len() + 1, &r)];
+    pages[1].images = &invalid;
+    assert!(
+        pdf::to_pdf_document(&pages, Default::default())
+            .unwrap_err()
+            .contains("index")
+    );
 }
