@@ -169,3 +169,28 @@ fn a_tangent_is_one_contact_between_a_miss_and_two_crossings() {
         }
     }
 }
+
+#[test]
+fn stretching_a_cubic_across_a_vertical_tangent_keeps_one_contact() {
+    let axis = Seg::Line {
+        a: P::new(0., 3.),
+        b: P::new(0., 0.),
+    };
+    // x = 3s(1-6t)^2, y = 3t. The line runs in the opposite direction.
+    for s in [1., 2f32.powi(20), -2f32.powi(20)] {
+        let curve = Seg::Cubic {
+            p0: P::new(3. * s, 0.),
+            c1: P::new(-9. * s, 1.),
+            c2: P::new(15. * s, 2.),
+            p3: P::new(75. * s, 3.),
+        };
+        let mut hits = vec![];
+        meet::crossings(curve, axis, |t, u, p| hits.push((t, u, p))).unwrap();
+        let [(t, u, p)] = hits[..] else {
+            panic!("expected one contact at scale {s}, got {hits:?}");
+        };
+        assert!((t - 1. / 6.).abs() < 1e-12 && (u - 5. / 6.).abs() < 1e-12);
+        assert!(p.x.abs() <= 1e-12 * s.abs());
+        assert_eq!(p.y, 0.5);
+    }
+}
