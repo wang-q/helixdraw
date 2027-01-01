@@ -556,4 +556,128 @@ mod tests {
         layout.baseline = f64::NAN;
         assert!(!layout.geometry_is_finite(0.));
     }
+
+    #[test]
+    fn owned_rules_use_centerlines_while_rectangles_use_the_lower_left() {
+        let color = Rgba::rgb(0., 0., 1.);
+        let layout = MathLayout {
+            baseline: 0.5,
+            height: 0.75,
+            depth: 0.25,
+            width: 1.,
+            axis: 0.25,
+            items: vec![
+                MathDraw::Line {
+                    x: 0.25,
+                    y: 0.75,
+                    width: 0.5,
+                    thickness: 0.25,
+                    dashed: true,
+                    color,
+                },
+                MathDraw::Rect {
+                    x: -0.5,
+                    y: 0.75,
+                    width: 1.75,
+                    height: 0.25,
+                    color,
+                },
+                MathDraw::Glyph {
+                    x: 0.,
+                    y: 0.75,
+                    scale: 0.5,
+                    font: FontId::MathItalic,
+                    char_code: '𝑥' as u32,
+                    color,
+                },
+            ],
+        };
+        assert_eq!(layout.horizontal_overhang(), (0.5, 0.25));
+        let output = layout.typeset(8.);
+        assert_eq!(
+            (
+                output.metrics.width,
+                output.metrics.ascent,
+                output.metrics.descent
+            ),
+            (8., 6., 2.)
+        );
+        let [
+            MathPart::Rule {
+                at: mid,
+                width,
+                thickness,
+                dashed: true,
+                ..
+            },
+            MathPart::Rect {
+                at: corner,
+                size: extent,
+                ..
+            },
+            MathPart::Glyph {
+                at, face, ch, size, ..
+            },
+        ] = output.parts.as_slice()
+        else {
+            panic!()
+        };
+        assert_eq!((*mid, *width, *thickness), (P::new(2., 0.), 4., 2.));
+        assert_eq!((*corner, *extent), (P::new(-4., -2.), P::new(14., 2.)));
+        assert_eq!(
+            (*at, face.as_str(), *ch, *size),
+            (P::new(0., 0.), "Math-Italic", 'x', 4.)
+        );
+    }
+
+    #[test]
+    fn reflecting_a_contour_twice_recovers_each_endpoint_and_control() {
+        use MathPath::*;
+        let commands = [
+            MoveTo { x: 1., y: 2. },
+            LineTo { x: 3., y: 4. },
+            QuadTo {
+                x1: 5.,
+                y1: 6.,
+                x: 7.,
+                y: 8.,
+            },
+            CubicTo {
+                x1: 9.,
+                y1: 10.,
+                x2: 11.,
+                y2: 12.,
+                x: 13.,
+                y: 14.,
+            },
+            Close,
+        ];
+        let reflect = |x: f64, y: f64| (-y, -x);
+        let mirrored = commands
+            .iter()
+            .map(|cmd| cmd.map_points(reflect))
+            .collect::<Vec<_>>();
+        for (original, flipped) in commands.iter().zip(&mirrored) {
+            assert_eq!(flipped.map_points(reflect), *original);
+            assert_eq!(original == flipped, *original == Close);
+        }
+        let part = ProjectedMathPart::Path {
+            cmds: ProjectedMathPath {
+                commands: &mirrored,
+                x: 1.,
+                y: 2.,
+                ascent: 1.,
+                size: 2.,
+            },
+            fill: true,
+            width: 0.,
+            color: Rgba::rgb(0., 0., 0.),
+        };
+        assert!(part.geometry_is_finite());
+        let MathPart::Path { cmds, .. } = MathPart::from(part) else {
+            panic!()
+        };
+        assert!(matches!(cmds[3], PathCmd::Cubic(a,b,c)
+            if (a,b,c) == (P::new(-18.,16.),P::new(-22.,20.),P::new(-26.,24.))));
+    }
 }
