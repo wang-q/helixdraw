@@ -8,7 +8,7 @@
   distance.
 - Align endpoint arrows with the limiting tangent when a cubic control point
   coincides with its endpoint.
-- Preserve pattern opacity when sampling a precolored tile for a marker or
+- Use the backdrop and opacity of a precolored tile for a marker or
   arrow tip.
 - Document and test nominal SVG fragment ascent separately from the viewport
   needed to show all formula ink.

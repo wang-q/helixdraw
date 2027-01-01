@@ -1165,10 +1165,10 @@ pub(crate) fn measured_arrowheads(
                 TipFill::Colour(c) => c,
                 TipFill::Path => match style.fill {
                     Some(
-                        Paint::Solid(c)
-                        | Paint::Fade(c)
-                        | Paint::Pattern { color: c, .. },
-                    ) => c,
+                        paint @ (Paint::Solid(_)
+                        | Paint::Fade(_)
+                        | Paint::Pattern { .. }),
+                    ) => paint.at(0.5),
                     // The compiler rejects gradients as a single tip colour.
                     _ => ink,
                 },
@@ -1699,5 +1699,33 @@ mod tests {
             assert!((p.x - 11.).abs() < 1e-5);
             assert!((p.y - (2. + sign * 10.)).abs() < 1e-5);
         }
+    }
+
+    #[test]
+    fn a_tip_requesting_path_color_samples_a_precolored_tile() {
+        let paint = Paint::Pattern {
+            tile: crate::ir::Tile::DotsLightSteelBlue,
+            color: Rgba::with_alpha(1., 0., 0., 0.5),
+        };
+        let mut style = Style {
+            arrow: Arrow::End,
+            fill: Some(paint),
+            ..Default::default()
+        };
+        style.heads.end[0] = Tip {
+            fill: TipFill::Path,
+            ..Tip::head(style.width)
+        };
+        style.heads.nend = 1;
+        let path = geom::Path {
+            segs: vec![geom::Seg::Line {
+                a: P::new(1., 0.),
+                b: P::new(21., 0.),
+            }],
+            closed: false,
+        };
+        let head = arrowheads(&path, &style).next().unwrap();
+        assert_eq!(head.fill, Some(paint.at(0.5)));
+        assert!(head.stroke.is_none());
     }
 }
