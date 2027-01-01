@@ -74,6 +74,8 @@ fn main() -> Result<(), String> {
 `typeset::typeset` 检查字号有限且非负，也检查换算成像素后有无溢出。复用 `Prepared` 时，
 给外部传入的字号做同样的范围检查，再用 `geometry_is_finite(size)` 核对换算结果。
 `metrics`、`pixels` 和 `Prepared::typeset` 直接做换算。
+[公式量度测试](../crates/helixdraw-typeset/tests/metrics.rs)把 `F` 放在基线上，核对两个下标 `S` 和 `T` 的位置。
+正文字号为 20 时，两个下标的字号都是 14，基线相同且低于 `F`。同一组测试还展示了怎样构造带分数线、根号和伸缩括号的公式。
 
 ## 给图注分行
 
