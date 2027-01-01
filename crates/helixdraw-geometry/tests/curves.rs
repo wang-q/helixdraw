@@ -189,3 +189,31 @@ fn cuts_on_an_arc_and_a_shaft_respect_the_bending_end_only() {
         }
     }
 }
+
+#[test]
+fn easing_samples_count_toward_the_hard_point_limit() {
+    // The uniform samples fit in both cases. The finer end samples tip the
+    // longer wave over the 100,000-point limit.
+    let short = geom::wave(P::new(0., 0.), P::new(3_122., 0.), 1., 1.).unwrap();
+    assert!(short.len() > 3_122 * 32 && short.len() <= 100_000);
+    assert!(matches!(
+        geom::wave(P::new(0.0, 0.0), P::new(3_124.0, 0.0), 1.0, 1.0),
+        Err(geom::NoWave::TooFine)
+    ));
+}
+
+#[test]
+fn wave_rejects_non_finite_inputs_and_overflow_during_sampling() {
+    for (a, b, amplitude, wavelength) in [
+        (P::new(0.0, 0.0), P::new(10.0, 0.0), f32::NAN, 2.0),
+        (P::new(0.0, 0.0), P::new(10.0, 0.0), 2.0, f32::INFINITY),
+        (P::new(f32::INFINITY, 0.0), P::new(10.0, 0.0), 2.0, 2.0),
+        (P::new(-f32::MAX, 0.0), P::new(f32::MAX, 0.0), 2.0, 2.0),
+        (P::new(0.0, f32::MAX), P::new(10.0, f32::MAX), f32::MAX, 2.0),
+    ] {
+        assert!(matches!(
+            geom::wave(a, b, amplitude, wavelength),
+            Err(geom::NoWave::NonFinite)
+        ));
+    }
+}
