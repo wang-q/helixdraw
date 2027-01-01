@@ -2,6 +2,7 @@
 
 ## Unreleased - ReleaseDate
 
+- Apply the optional vertical gap on each formula line break.
 - Preserve implicit binary operator spacing when a formula also contains
   explicit spaces or kerns.
 - Reject non-finite pen widths on axis-aligned terminal lines as well as

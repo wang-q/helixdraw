@@ -49,3 +49,25 @@ fn explicit_kerns_add_to_the_implicit_space_around_a_binary_operator() {
     assert!((spaced[1].0 - base[1].0 - 3. / 18.).abs() < 1e-9);
     assert!((spaced[2].0 - base[2].0 - 2. / 18.).abs() < 1e-9);
 }
+
+#[test]
+fn each_line_break_has_its_own_extra_space() {
+    let rows = positions(&[
+        ord('a'),
+        Node::Cr {
+            size: Some(Measurement::Pt(3.)),
+        },
+        ord('b'),
+        Node::Cr {
+            size: Some(Measurement::Em(-0.1)),
+        },
+        ord('c'),
+        Node::Cr { size: None },
+        ord('d'),
+    ]);
+    assert_eq!(rows.len(), 4);
+    for (pair, skip) in rows.windows(2).zip([1.5, 1.1, 1.2]) {
+        assert_eq!(pair[0].0, pair[1].0);
+        assert!((pair[1].1 - pair[0].1 - skip).abs() < 1e-9);
+    }
+}

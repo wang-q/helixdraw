@@ -175,42 +175,35 @@ fn layout_multiline(
     let baselineskip = 12.0 * pt; // standard TeX baselineskip
     let lineskip = 1.0 * pt; // minimum gap between lines
 
-    // Split nodes at Cr boundaries
-    let mut rows: Vec<&[Node]> = Vec::new();
     let mut start = 0;
-    for (i, node) in nodes.iter().enumerate() {
-        if matches!(node, Node::Cr { .. }) {
-            rows.push(&nodes[start..i]);
-            start = i + 1;
-        }
-    }
-    rows.push(&nodes[start..]);
-
-    let row_boxes: Vec<LayoutBox> = rows
-        .iter()
-        .map(|row| layout_expression(row, options, is_real_group))
-        .collect();
-
-    let total_width = row_boxes.iter().map(|b| b.width).fold(0.0_f64, f64::max);
-
-    let mut vchildren: Vec<VBoxChild> = Vec::new();
-    let mut h = row_boxes.first().map(|b| b.height).unwrap_or(0.0);
-    let d = row_boxes.last().map(|b| b.depth).unwrap_or(0.0);
-    for (i, row) in row_boxes.iter().enumerate() {
-        if i > 0 {
-            // TeX baselineskip: gap = baselineskip - prev_depth - cur_height
-            let prev_depth = row_boxes[i - 1].depth;
-            let gap = (baselineskip - prev_depth - row.height).max(lineskip);
+    let mut extra = 0.;
+    let mut total_width = 0.0_f64;
+    let mut h = 0.;
+    let mut d = 0.;
+    let mut vchildren = Vec::new();
+    let breaks = nodes.iter().enumerate().filter_map(|(i, node)| match node {
+        Node::Cr { size } => Some((i, size.as_ref())),
+        _ => None,
+    });
+    for (end, size) in breaks.chain(std::iter::once((nodes.len(), None))) {
+        let row = layout_expression(&nodes[start..end], options, is_real_group);
+        total_width = total_width.max(row.width);
+        if start > 0 {
+            let gap = (baselineskip - d - row.height).max(lineskip) + extra;
             vchildren.push(VBoxChild {
                 kind: VBoxChildKind::Kern(gap),
                 shift: 0.0,
             });
-            h += gap + row.height + prev_depth;
+            h += gap + d;
         }
+        h += row.height;
+        d = row.depth;
         vchildren.push(VBoxChild {
-            kind: VBoxChildKind::Box(Box::new(row.clone())),
+            kind: VBoxChildKind::Box(Box::new(row)),
             shift: 0.0,
         });
+        start = end + 1;
+        extra = size.map_or(0., |m| measurement_to_em(m, options));
     }
 
     LayoutBox {
@@ -754,6 +747,31 @@ mod tests {
             apply_bin_cancellation(&[Some(Ord), None, Some(Bin), None, Some(Close)])[2],
             Some(Ord)
         );
+    }
+
+    #[test]
+    fn a_line_break_applies_its_extra_skip_only_to_the_following_row() {
+        let opts = LayoutOptions::default();
+        let rows = layout_expression(
+            &[
+                group("xy"),
+                Node::Cr {
+                    size: Some(Measurement::Pt(3.)),
+                },
+                ord('a'),
+                Node::Cr { size: None },
+                ord('b'),
+            ],
+            &opts,
+            true,
+        );
+        let first = layout_node(&group("xy"), &opts);
+        assert_eq!(rows.width, first.width);
+        assert!((rows.height - first.height - 2.7).abs() < 1e-9, "{rows:?}");
+        let BoxContent::VBox(children) = rows.content else {
+            panic!()
+        };
+        assert_eq!(children.len(), 5);
     }
 
     #[test]
