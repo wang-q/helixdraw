@@ -664,3 +664,71 @@ fn tile_circle(
     content.close_path().fill_nonzero();
     Ok(())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn varying_gradient_opacity_requires_an_independent_mask() {
+        let a = Rgba::with_alpha(1., 0., 0., 0.25);
+        let b = Rgba::rgb(0., 0., 1.);
+        for (fill, expected) in [
+            (
+                Paint::Shade {
+                    top: a,
+                    bottom: b,
+                    angle: 0.,
+                },
+                true,
+            ),
+            (Paint::Radial { center: b, edge: a }, true),
+            (Paint::Radial { center: a, edge: a }, false),
+            (Paint::Fade(a), true),
+            (Paint::Solid(a), false),
+        ] {
+            assert_eq!(
+                has_own_alpha(&Style {
+                    fill: Some(fill),
+                    ..Style::default()
+                }),
+                expected
+            );
+        }
+        assert_eq!(
+            gradient_alpha(&Paint::Radial { center: b, edge: a }),
+            (1., 0.25)
+        );
+        assert_eq!(gradient_alpha(&Paint::Ball(a)), (1., 1.));
+    }
+
+    #[test]
+    fn tile_cells_use_their_own_units_and_repeat_without_gaps() {
+        for (tile, step) in [
+            (Tile::Dots, 3. * TEX_PT),
+            (Tile::Stars, 3. * MM),
+            (Tile::Bricks, 4. * MM),
+            (Tile::LinesLightBlue, 4. * TEX_PT),
+            (Tile::DotsLightSteelBlue, 8. * TEX_PT),
+        ] {
+            let (rect, w, h, data) = tile_stream(tile, Rgba::rgb(1., 0., 0.)).unwrap();
+            let width = if tile == Tile::LinesLightBlue {
+                100. * TEX_PT
+            } else {
+                step
+            };
+            assert_eq!((w, h), (width, step), "{tile:?}");
+            assert_eq!((rect.x1, rect.y1, rect.x2, rect.y2), (0., 0., width, step));
+            assert!(!data.is_empty());
+        }
+    }
+
+    #[test]
+    fn fading_margins_follow_the_larger_side() {
+        let b = fading_box(ItemBounds {
+            min: P::new(-2., 3.),
+            max: P::new(8., 5.),
+        });
+        assert_eq!((b.x1, b.y1, b.x2, b.y2), (-7., -2., 13., 10.));
+    }
+}

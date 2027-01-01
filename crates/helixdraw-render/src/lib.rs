@@ -84,3 +84,41 @@ fn ball_stops(color: Rgba) -> [(f32, Rgba); 5] {
 /// within a point: the manual's one shadow, on page 189, is solid to about
 /// 0.86 of the box's half-width and gone by 0.96.
 const FADE_SOLID: f32 = 0.85;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn ball_shading_preserves_opacity_from_the_highlight_to_the_rim() {
+        let stops = ball_stops(Rgba::with_alpha(1., 0., 0., 0.25));
+        assert_eq!(stops.map(|(at, _)| at), [0., 0.18, 0.36, 0.5, 1.]);
+        assert!(stops.iter().all(|(_, c)| c.a == 0.25));
+        assert_eq!(stops[0].1, Rgba::with_alpha(1., 0.85, 0.85, 0.25));
+        assert_eq!(stops[3].1, Rgba::with_alpha(0.5, 0., 0., 0.25));
+        assert_eq!(stops[4].1, Rgba::with_alpha(0., 0., 0., 0.25));
+    }
+
+    #[test]
+    fn a_fading_mask_fits_the_arrowhead_as_well_as_the_shaft() {
+        let line = ir::Item::Line {
+            pts: vec![ir::P::new(0., 0.), ir::P::new(40., 0.)],
+            closed: false,
+            style: ir::Style {
+                stroke: Some(Rgba::rgb(1., 0., 0.)),
+                width: 2.,
+                arrow: ir::Arrow::End,
+                ..ir::Style::default()
+            },
+        };
+        let path = geom::resolve(&line).unwrap();
+        let (bounds, heads) = faded_ink(&line, Font::builtin(), Some(&path));
+        let b = bounds.unwrap();
+        assert_eq!(heads.len(), 1);
+        assert!(b.max.y > 4. && b.min.y < -4.);
+        assert_eq!(
+            faded_ink(&line, Font::builtin(), None).0.unwrap().size().1,
+            2.
+        );
+    }
+}
