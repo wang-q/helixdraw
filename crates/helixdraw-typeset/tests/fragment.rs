@@ -350,6 +350,68 @@ fn paragraph_baselines_and_scoped_fonts_survive_insertion_into_a_host_row() {
     }
 }
 
+fn numbered(items: Vec<Vec<Part<'static>>>) -> Part<'static> {
+    Part::List {
+        numbered: true,
+        items,
+    }
+}
+
+#[test]
+fn nested_lists_restart_their_counters_and_align_the_body_after_the_label() {
+    let inner = numbered(vec![vec![Part::Text("one")], vec![Part::Text("two")]]);
+    let outer = numbered(vec![
+        vec![inner],
+        vec![numbered(vec![vec![Part::Text("next")]])],
+    ]);
+    let row = typeset(&[outer], options()).unwrap().into_row();
+    let placed = words(&row);
+    assert_eq!(
+        placed.iter().map(|w| w.0).collect::<Vec<_>>(),
+        ["1.", "(a)", "one", "(b)", "two", "2.", "(a)", "next"]
+    );
+    assert_eq!((placed[0].2, placed[1].2, placed[2].2), (0., 0., 0.));
+    assert_eq!((placed[2].1, placed[4].1, placed[7].1), (50., 50., 50.));
+    assert_eq!((placed[4].2, placed[5].2, placed[7].2), (-12., -24., -24.));
+}
+
+#[test]
+fn four_numbering_levels_are_available_and_overflow_is_diagnosed() {
+    let nested = |levels| {
+        (0..levels).fold(Part::Text("end"), |part, _| numbered(vec![vec![part]]))
+    };
+    let row = typeset(&[nested(4)], options()).unwrap().into_row();
+    assert_eq!(
+        words(&row).iter().map(|w| w.0).collect::<Vec<_>>(),
+        ["1.", "(a)", "i.", "A.", "end"]
+    );
+    let alpha = |len| {
+        numbered(vec![vec![numbered(
+            (0..len).map(|_| vec![Part::Text("x")]).collect(),
+        )]])
+    };
+    let row = typeset(&[alpha(26)], options()).unwrap().into_row();
+    assert!(words(&row).iter().any(|w| w.0 == "(z)"));
+    for (invalid, expected) in [
+        (nested(5), "four nested"),
+        (alpha(27), "26 items"),
+        (numbered(vec![vec![]]), "expected content"),
+    ] {
+        let err = typeset(&[invalid], options()).err().unwrap();
+        assert!(err.contains(expected), "{err}");
+    }
+    let underflow = Options {
+        width: Some(25.),
+        ..options()
+    };
+    assert!(
+        typeset(&[nested(1)], underflow)
+            .err()
+            .unwrap()
+            .contains("indentation")
+    );
+}
+
 #[test]
 fn a_bare_formula_loses_its_native_anchor_when_placed_in_a_column() {
     let parts = [formula(MathStyle::Inline)];

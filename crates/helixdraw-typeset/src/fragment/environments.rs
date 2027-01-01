@@ -237,3 +237,24 @@ fn roman(mut number: usize) -> String {
     }
     text
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn third_level_list_numbers_use_subtractive_roman_notation() {
+        for (n, expected) in [
+            (1, "i"),
+            (4, "iv"),
+            (9, "ix"),
+            (28, "xxviii"),
+            (49, "xlix"),
+            (94, "xciv"),
+            (444, "cdxliv"),
+            (1999, "mcmxcix"),
+        ] {
+            assert_eq!(roman(n), expected);
+        }
+    }
+}
