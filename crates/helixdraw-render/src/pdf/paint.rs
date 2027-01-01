@@ -731,4 +731,59 @@ mod tests {
         });
         assert_eq!((b.x1, b.y1, b.x2, b.y2), (-7., -2., 13., 10.));
     }
+
+    use super::super::tests::stream;
+
+    #[test]
+    fn opacity_cache_keys_include_the_mask_and_clamped_alpha_pair() {
+        let output = stream(&[], |ctx| {
+            assert!(ctx.alpha(f32::NAN, 0.).is_err());
+            assert!(ctx.alpha(0., f32::INFINITY).is_err());
+            ctx.alpha(2., 1.).unwrap();
+            assert!(ctx.resources.states.is_empty());
+            ctx.alpha(0.25, -1.).unwrap();
+            ctx.alpha(0.25, 0.).unwrap();
+            ctx.mask = Some(ctx.refs.alloc());
+            ctx.alpha(0.25, 0.).unwrap();
+            ctx.alpha(0.25, 0.5).unwrap();
+            ctx.mask = None;
+            ctx.alpha(0.25, 0.5).unwrap();
+            ctx.alpha(1., 1.).unwrap();
+            assert_eq!(ctx.resources.states.len(), 5);
+        });
+        assert_eq!(output.trim(), "/GS1 gs\n/GS2 gs\n/GS3 gs\n/GS4 gs\n/GS5 gs");
+    }
+
+    #[test]
+    fn elliptical_shadings_map_the_unit_square_to_the_ink_box() {
+        let path = geom::Path {
+            segs: vec![geom::Seg::Line {
+                a: P::new(9., -7.),
+                b: P::new(-3., -2.),
+            }],
+            closed: false,
+        };
+        let red = Rgba::rgb(1., 0., 0.);
+        let blue = Rgba::rgb(0., 0., 1.);
+        stream(&[], |ctx| {
+            assert!(ctx.shading(&path, &Paint::Solid(red)).is_err());
+            let axial = Paint::Shade {
+                top: red,
+                bottom: blue,
+                angle: 45.,
+            };
+            assert_eq!(ctx.shading(&path, &axial).unwrap(), ("Sh1".into(), None));
+            for fill in [
+                Paint::Radial {
+                    center: red,
+                    edge: blue,
+                },
+                Paint::Ball(red),
+            ] {
+                let (_, matrix) = ctx.shading(&path, &fill).unwrap();
+                assert_eq!(matrix, Some([12., 0., 0., 5., -3., -7.]));
+            }
+            assert_eq!(ctx.resources.shadings.len(), 3);
+        });
+    }
 }

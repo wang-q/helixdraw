@@ -689,4 +689,98 @@ mod tests {
             "2.5 w\n2 J\n2 j\n7 M\n[6 2] 1.5 d\n2.5 w\n1 J\n1 j\n7 M\n[] 0 d"
         );
     }
+
+    #[test]
+    fn masked_fills_restore_the_enclosing_mask_before_the_outline() {
+        let faint = Rgba::with_alpha(0., 0., 1., 0.25);
+        let red = Rgba::rgb(1., 0., 0.);
+        for fill in [
+            Paint::Fade(red),
+            Paint::Shade {
+                top: faint,
+                bottom: red,
+                angle: 30.,
+            },
+            Paint::Radial {
+                center: red,
+                edge: faint,
+            },
+        ] {
+            let style = Style {
+                fill: Some(fill),
+                stroke: Some(faint),
+                fillrule: FillRule::EvenOdd,
+                ..Style::default()
+            };
+            let item = Item::Line {
+                pts: vec![P::new(2., 3.), P::new(8., 3.), P::new(5., 7.)],
+                closed: true,
+                style: style.clone(),
+            };
+            let path = geom::resolve(&item).unwrap();
+            let output = stream(&[], |ctx| {
+                let outer = Some(ctx.refs.alloc());
+                ctx.mask = outer;
+                ctx.shape(&item, &path, &style).unwrap();
+                assert_eq!(ctx.mask, outer);
+                let active = ctx.current.unwrap();
+                assert_eq!(active.mask, outer);
+                assert_eq!((active.fill, active.stroke), (1., 0.25));
+                assert_eq!(ctx.resources.states.len(), 2);
+            });
+            let (paint, outline) = output.split_once("/GS2 gs").unwrap();
+            if matches!(fill, Paint::Fade(_)) {
+                assert!(paint.ends_with("f*\n"));
+            } else {
+                assert!(paint.contains("W*\nn\n"));
+                assert!(paint.ends_with("/Sh1 sh\nQ\n"));
+            }
+            assert!(outline.trim_end().ends_with("h\nS"));
+        }
+    }
+
+    #[test]
+    fn a_shape_mask_is_local_even_when_the_fill_needs_a_second_mask() {
+        use crate::ir::{Fading, Side};
+        let ink = Rgba::rgb(1., 0., 0.);
+        for (fade, fill, isolated) in [
+            (Fading::Circle { solid: 0.6 }, Paint::Solid(ink), false),
+            (Fading::Ring { solid: 0.7 }, Paint::Fade(ink), true),
+            (
+                Fading::Side {
+                    side: Side::West,
+                    angle: 30.,
+                },
+                Paint::Radial {
+                    center: ink,
+                    edge: Rgba::with_alpha(1., 1., 1., 0.),
+                },
+                true,
+            ),
+        ] {
+            let style = Style {
+                fill: Some(fill),
+                fading: Some(fade),
+                ..Style::default()
+            };
+            let item = Item::Ellipse {
+                center: P::new(4., 3.),
+                rx: 4.,
+                ry: 3.,
+                style: style.clone(),
+            };
+            let path = geom::resolve(&item).unwrap();
+            let output = stream(&[], |ctx| {
+                ctx.shape(&item, &path, &style).unwrap();
+                assert!(ctx.mask.is_none());
+                assert!(ctx.current.is_none());
+                assert_eq!(ctx.resources.xobjects.len(), usize::from(isolated));
+                assert!(ctx.resources.shadings.is_empty());
+                ctx.alpha(1., 1.).unwrap();
+            });
+            assert!(output.starts_with("q\n/GS1 gs\n"));
+            assert_eq!(output.contains("/Fm1 Do"), isolated);
+            assert!(output.trim_end().ends_with("Q\n/GS2 gs"));
+        }
+    }
 }
