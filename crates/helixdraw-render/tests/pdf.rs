@@ -228,3 +228,58 @@ fn only_translucent_images_get_an_alpha_plane() {
             .contains("index")
     );
 }
+
+#[test]
+fn quadratic_formula_contours_restart_at_the_closed_subpath_origin() {
+    use helixdraw_render::ir::MathPath::*;
+    let parts = MathLayout {
+        width: 2.,
+        height: 0.75,
+        depth: 0.25,
+        baseline: 0.75,
+        axis: 0.25,
+        items: vec![MathDraw::Path {
+            x: 0.25,
+            y: 0.25,
+            color: BLUE,
+            fill: false,
+            commands: vec![
+                MoveTo { x: 0., y: 0. },
+                LineTo { x: 0.5, y: 0.5 },
+                Close,
+                QuadTo {
+                    x1: 0.5,
+                    y1: 0.75,
+                    x: 1.,
+                    y: 0.,
+                },
+                CubicTo {
+                    x1: 1.25,
+                    y1: 0.,
+                    x2: 1.5,
+                    y2: 0.5,
+                    x: 1.75,
+                    y: 0.5,
+                },
+            ],
+        }],
+    };
+    let formula = Item::Math {
+        pos: P::new(4., 8.),
+        anchor: Anchor::West,
+        latex: String::new(),
+        size: 12.,
+        color: BLUE,
+        rotate: 0.,
+        style: MathStyle::Inline,
+        metrics: parts.metrics(12.),
+        parts,
+    };
+    let bytes = pdf::to_pdf(page(&[formula])).unwrap();
+    let out = String::from_utf8_lossy(&bytes);
+    // After closing, the quadratic starts at (7,14) with control (13,5).
+    // The equivalent cubic takes two thirds of each leg towards that control.
+    assert!(out.contains("7 14 m\n13 8 l\nh\n11 8 15 8 19 14 c\n22 14 25 8 28 8 c"));
+    assert!(out.lines().any(|line| line == "S"));
+    assert!(!out.contains("/FontFile"));
+}
