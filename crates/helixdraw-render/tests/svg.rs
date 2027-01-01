@@ -131,23 +131,25 @@ fn title_alt_and_label_escape_independently() {
 
 #[test]
 fn invalid_xml_is_reported_through_each_fallible_entry_point() {
-    let bad = [label("x\0", Face::Ui, Cut::Plain)];
-    let fig = page(&bad);
-    assert!(
-        svg::to_svg_with_options(fig, SvgOptions::default())
-            .unwrap_err()
-            .contains("U+0000")
-    );
-    assert_eq!(
-        svg::to_svg_with_source_map(fig, &[SourceOrigin::leaf(3, None)]).unwrap_err(),
-        "invalid XML character in SVG text"
-    );
-    assert!(
-        svg::to_html_with_options(page(&[]), "\u{b}", SvgOptions::default()).is_err()
-    );
-    assert!(svg::to_html_with_fonts(fig, "title").is_err());
-    assert!(svg::to_html_with_subsets(fig, "title").is_err());
-    assert!(svg::with_alt(svg::to_svg(page(&[])), "\0").is_err());
+    for ch in ['\0', '\u{1}', '\u{b}', '\u{fffe}', '\u{ffff}'] {
+        let text = format!("a{ch}");
+        let code = format!("U+{:04X}", ch as u32);
+        let bad = [label(&text, Face::Ui, Cut::Plain)];
+        let fig = page(&bad);
+        let err = svg::to_svg_with_options(fig, SvgOptions::default()).unwrap_err();
+        assert!(err.contains(&code), "{err}");
+        assert_eq!(
+            svg::to_svg_with_source_map(fig, &[SourceOrigin::leaf(3, None)])
+                .unwrap_err(),
+            "invalid XML character in SVG text"
+        );
+        let title = svg::to_html_with_options(page(&[]), &text, SvgOptions::default())
+            .unwrap_err();
+        assert!(title.contains(&code), "{title}");
+        assert!(svg::to_html_with_fonts(fig, "title").is_err());
+        assert!(svg::to_html_with_subsets(fig, "title").is_err());
+        assert!(svg::with_alt(svg::to_svg(page(&[])), &text).is_err());
+    }
 }
 
 #[test]
