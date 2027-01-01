@@ -1,0 +1,31 @@
+[package]
+name = "helixdraw-render"
+description = "SVG, HTML, PDF, PNG and terminal writers for HelixDraw drawings"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+
+[features]
+png = ["dep:unicode-width", "dep:tiny-skia", "dep:flate2"]
+
+[dependencies]
+helixdraw-geometry.workspace = true
+helixdraw-ir.workspace = true
+ttf-parser.workspace = true
+pdf-writer = "0.15"
+# Web fonts need a static instance at the requested weight.
+subsetter = { version = "0.2", features = ["variable-fonts"] }
+flate2 = { version = "1", optional = true }
+tiny-skia = { version = "0.12", optional = true }
+unicode-width = { version = "0.2", optional = true }
+
+[package.metadata.docs.rs]
+all-features = true
+
+[package.metadata.release]
+# Only the root package owns the release tag and changelog.
+tag = false
+pre-release-replacements = []

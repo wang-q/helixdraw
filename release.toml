@@ -1,0 +1,9 @@
+shared-version = "workspace"
+consolidate-commits = true
+publish = false
+
+pre-release-replacements = [
+  {file="CHANGELOG.md", search="Unreleased", replace="{{version}}", exactly=1},
+  {file="CHANGELOG.md", search="ReleaseDate", replace="{{date}}", exactly=1},
+  {file="CHANGELOG.md", search="Change Log", replace="Change Log\n\n## Unreleased - ReleaseDate", exactly=1}
+]

@@ -1,0 +1,85 @@
+# HelixDraw
+
+HelixDraw is a Rust library for 2D graphics and typesetting. Build a drawing
+from paths, shapes, text and resolved formulas. The same drawing can be
+exported as SVG, HTML, PDF or PNG, or previewed in a terminal.
+
+The library takes Rust values. It has no HXS compiler, expression evaluator,
+TeX parser, windowing system or GPU dependency.
+
+## Use a local checkout
+
+HelixDraw requires Rust 1.97.1 or later. From a Rust project next to this
+checkout, run
+
+```sh
+cargo add helixdraw --path ../helixdraw
+```
+
+## Draw a disk
+
+The coordinates are logical pixels with the y axis pointing up. The frame
+below includes four pixels of padding around the ink. Both writers borrow
+the same items, frame and font.
+
+```rust
+use helixdraw::{
+    geometry::bounds_of,
+    ir::{Drawing, Item, P, Paint, Rgba, Style, font::Font},
+    render::{pdf, svg},
+};
+
+fn main() -> Result<(), String> {
+    let items = [Item::Circle {
+        center: P::new(0., 0.),
+        r: 18.,
+        style: Style {
+            fill: Some(Paint::Solid(Rgba::rgb(0.14, 0.51, 0.49))),
+            ..Style::default()
+        },
+    }];
+    let font = Font::builtin();
+    let bounds = bounds_of(&items, font).ok_or("Empty drawing")?.grow(4.);
+    let page = Drawing { items: &items, bounds, font };
+
+    assert_eq!(page.size(), (44., 44.));
+    assert!(svg::to_svg(page).contains("<circle"));
+    assert!(pdf::to_pdf(page)?.starts_with(b"%PDF"));
+    Ok(())
+}
+```
+
+For a caption with an inline formula, [the area example](examples/area.rs)
+constructs the nodes for πr², aligns the caption with a disk and writes
+an accessible SVG to standard output. Run it from this checkout.
+
+```sh
+mkdir -p out
+cargo run --locked --example area > out/area.svg
+```
+
+## Choose a crate
+
+The root crate re-exports all four components. Each can also be used on its own.
+
+| Module | Package | Responsibility |
+| --- | --- | --- |
+| `ir` | `helixdraw-ir` | Drawing instructions, fonts, metrics and borrowed pages |
+| `geometry` | `helixdraw-geometry` | Paths, arrowheads, projection and ink bounds |
+| `typeset` | `helixdraw-typeset` | Paragraphs, lists, tables and mathematical layout |
+| `render` | `helixdraw-render` | SVG, HTML, PDF and optional raster output |
+
+Enable the `png` feature on `helixdraw` or `helixdraw-render` for
+`render::png` and `render::terminal`. Terminal preview rejects formulas.
+Use `svg::to_svg_with_options` and `svg::to_html_with_options` to handle
+invalid XML text or unsupported output options as errors.
+
+[Guide and architecture (中文)](docs/ARCHITECTURE.md) · [Maintenance (中文)](docs/MAINTENANCE.md)
+
+## License
+
+The code is distributed under the [MIT license](LICENSE). Each crate with
+code adapted from RaTeX and KaTeX includes a NOTICE and the original
+licenses. The text and math fonts in `helixdraw-ir` are distributed under
+the SIL Open Font License 1.1. See the [font notices](crates/helixdraw-ir/assets/fonts)
+for attribution and license texts.
