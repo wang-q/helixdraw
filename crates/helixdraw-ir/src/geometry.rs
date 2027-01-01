@@ -131,3 +131,34 @@ impl Subpath {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn bounds_track_independent_extremes_before_growing() {
+        let mut b = Bounds::point(P::new(10., 1.));
+        b.include(P::new(15., -4.));
+        b.include(P::new(9., -2.));
+        assert_eq!(
+            b.grow(2.),
+            Bounds {
+                min: P::new(7., -6.),
+                max: P::new(17., 3.)
+            }
+        );
+        assert_eq!(b.size(), (6., 5.));
+        assert_eq!(Bounds::default(), Bounds::point(P::new(0., 0.)));
+    }
+
+    #[test]
+    fn finite_corners_can_still_overflow_the_span() {
+        let b = Bounds {
+            min: P::new(-f32::MAX, 0.),
+            max: P::new(f32::MAX, 1.),
+        };
+        assert!(b.min.is_finite() && b.max.is_finite());
+        assert!(!b.is_finite());
+    }
+}

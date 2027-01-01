@@ -48,3 +48,27 @@ pub fn geometry_is_finite(item: &Item) -> bool {
 pub fn outer_width(style: &Style) -> f32 {
     style.outer_width()
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn public_geometry_checks_see_nested_operands_and_derived_widths() {
+        let p = P::new(1., f32::INFINITY);
+        assert!(!point_is_finite(p));
+        let style = Style {
+            width: 1.5,
+            double: Some(Rgba::rgb(1., 1., 1.)),
+            core: Some(5.),
+            ..Style::default()
+        };
+        assert_eq!(outer_width(&style), 8.);
+        let path = Item::path(P::new(0., 0.), vec![Seg::Line(p)], false, style);
+        assert!(!geometry_is_finite(&Item::Opacity {
+            opacity: 1.,
+            items: vec![path],
+            excluded: vec![]
+        }));
+    }
+}

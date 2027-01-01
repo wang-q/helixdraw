@@ -511,3 +511,86 @@ impl Item {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn points_require_a_visible_dot_and_prefer_the_fill_to_the_stroke() {
+        let pos = P::new(1., 2.);
+        let a = Rgba::rgb(1., 0., 0.);
+        let b = Rgba::rgb(0., 0., 1.);
+        let point = |dot, fill| Item::Point {
+            pos,
+            name: "p".into(),
+            dot,
+            style: Style {
+                stroke: Some(a),
+                fill,
+                ..Style::default()
+            },
+        };
+        assert_eq!(point(false, None).dot(), None);
+        assert_eq!(point(true, None).dot(), Some((pos, a)));
+        assert_eq!(
+            point(true, Some(crate::Paint::Solid(b))).dot(),
+            Some((pos, b))
+        );
+    }
+
+    #[test]
+    fn invalid_clip_and_opacity_are_checked_even_for_empty_groups() {
+        let p = P::new(0., 0.);
+        let clip = Item::Clip {
+            region: Box::new(Item::Ellipse {
+                center: p,
+                rx: 1.,
+                ry: f32::NAN,
+                style: Style::default(),
+            }),
+            items: vec![],
+        };
+        assert!(!clip.geometry_is_finite());
+        for opacity in [-0.1, 0., 1., 1.1, f32::NAN] {
+            let group = Item::Opacity {
+                opacity,
+                items: vec![],
+                excluded: vec![],
+            };
+            assert_eq!(group.geometry_is_finite(), opacity == 0. || opacity == 1.);
+        }
+    }
+
+    #[test]
+    fn every_control_and_subpath_participates_in_finiteness_checks() {
+        let p = P::new(1., 2.);
+        let mut path = Item::path(
+            p,
+            vec![Seg::Curve {
+                c1: p,
+                c2: p,
+                to: p,
+            }],
+            false,
+            Style::default(),
+        );
+        assert!(path.geometry_is_finite());
+        path.style_mut().unwrap().dashphase = f32::INFINITY;
+        assert!(!path.geometry_is_finite());
+        path.style_mut().unwrap().dashphase = 0.;
+        let Item::Path { subpaths, .. } = &mut path else {
+            unreachable!()
+        };
+        subpaths.push(Subpath::new(
+            p,
+            vec![Seg::Curve {
+                c1: p,
+                c2: P::new(f32::NAN, 0.),
+                to: p,
+            }],
+            true,
+        ));
+        assert!(!path.geometry_is_finite());
+    }
+}

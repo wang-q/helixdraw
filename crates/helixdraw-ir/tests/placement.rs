@@ -134,3 +134,48 @@ fn a_trimmed_text_run_and_formula_share_one_translated_baseline() {
     assert_eq!(formula.origin, P::new(36., 2.));
     assert_eq!(formula.bounds.min.x - text.bounds.max.x, 6.);
 }
+
+#[test]
+fn invalid_axes_and_radii_do_not_pass_as_finite_paths() {
+    let center = P::new(5., 6.);
+    let style = Style::default;
+    let bad = f32::INFINITY;
+    let items = [
+        Item::Rect {
+            min: center,
+            max: center,
+            radius: bad,
+            style: style(),
+        },
+        Item::Wedge {
+            center,
+            inner: bad,
+            outer: 2.,
+            from: 0.,
+            to: 45.,
+            style: style(),
+        },
+        Item::Arc {
+            center,
+            r: 1.,
+            from: 0.,
+            to: bad,
+            style: style(),
+        },
+        Item::Curve {
+            p0: center,
+            c1: center,
+            c2: P::new(bad, 0.),
+            p3: center,
+            style: style(),
+        },
+        Item::Line {
+            pts: vec![center, P::new(0., bad)],
+            closed: true,
+            style: style(),
+        },
+    ];
+    for item in items {
+        assert!(!geometry_is_finite(&item), "{item:?}");
+    }
+}
