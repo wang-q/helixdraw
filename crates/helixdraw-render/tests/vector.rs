@@ -486,3 +486,45 @@ fn both_dashed_pens_restart_at_the_second_subpath() {
         assert_eq!(p.lines().filter(|line| *line == op).count(), 2, "{op}");
     }
 }
+
+#[test]
+fn double_strokes_fill_once_and_never_emit_a_zero_width_core() {
+    for (width, core, outer, inner) in [
+        (2., None, 6, Some(2)),
+        (2., Some(7.), 11, Some(7)),
+        (2., Some(4.), 8, Some(4)),
+        (3., Some(0.), 6, None),
+    ] {
+        let style = Style {
+            stroke: Some(RED),
+            width,
+            double: Some(BLUE),
+            core,
+            fill: Some(Paint::Solid(RED)),
+            ..Style::default()
+        };
+        let (s, p) = export(&[Item::Line {
+            pts: vec![P::new(0., 0.), P::new(20., 0.), P::new(0., 10.)],
+            closed: true,
+            style,
+        }]);
+        assert_eq!(
+            s.matches("<path ").count(),
+            1 + usize::from(inner.is_some())
+        );
+        assert_eq!(s.matches(r##"fill="#ff0000""##).count(), 1);
+        assert!(!p.lines().any(|line| line == "0 w"));
+        let widths = p
+            .lines()
+            .filter_map(|line| line.strip_suffix(" w"))
+            .collect::<Vec<_>>();
+        let expected = std::iter::once(outer)
+            .chain(inner)
+            .map(|w| w.to_string())
+            .collect::<Vec<_>>();
+        assert_eq!(widths, expected);
+        for w in expected {
+            assert!(s.contains(&format!("stroke-width=\"{w}\"")), "{s}");
+        }
+    }
+}

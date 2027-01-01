@@ -144,3 +144,109 @@ fn a_nonfinite_dot_colour_is_rejected_by_pdf() {
         "PDF writer: color is not finite"
     );
 }
+
+#[test]
+fn hiding_a_double_stroke_keeps_only_the_arrowhead() {
+    use helixdraw_geometry::tips;
+    use helixdraw_render::ir::Arrow;
+    let style = Style {
+        stroke: None,
+        width: 2.,
+        double: Some(Rgba::rgb(1., 0., 0.)),
+        arrow: Arrow::End,
+        ..Style::default()
+    };
+    let (_, end) = tips::shortening(&style.heads, style.arrow, style.width);
+    let items = [Item::Line {
+        pts: vec![P::new(0., 0.), P::new(100. - end, 0.)],
+        closed: false,
+        style,
+    }];
+    let view = Drawing {
+        items: &items,
+        bounds: Bounds {
+            min: P::new(0., -20.),
+            max: P::new(125., 20.),
+        },
+        font: Font::builtin(),
+    };
+    let ink = helixdraw_geometry::bounds_of(&items, view.font).unwrap();
+    assert!(
+        (ink.min.x - 90.).abs() < 1e-4 && (ink.max.x - 100.).abs() < 1e-4,
+        "{ink:?}"
+    );
+    let xml = svg::to_svg(view);
+    assert!(!xml.contains("#ff0000"));
+    assert_eq!(xml.matches("<path ").count(), 2);
+    let bytes = pdf::to_pdf(view).unwrap();
+    let out = String::from_utf8_lossy(&bytes);
+    assert!(!out.contains(" RG\n") && out.contains("\nf\n"));
+    #[cfg(feature = "png")]
+    {
+        let bytes = helixdraw_render::png::to_png(view, 1).unwrap();
+        let pix = tiny_skia::Pixmap::decode_png(&bytes).unwrap();
+        assert_eq!(pix.pixel(20, 20).unwrap().alpha(), 0);
+        assert!(pix.pixel(95, 20).unwrap().alpha() > 0);
+    }
+}
+
+#[test]
+fn a_zero_width_stroke_reserves_no_space_but_its_fill_and_clip_still_work() {
+    let pen = Style {
+        stroke: Some(Rgba::rgb(0., 0., 1.)),
+        width: 0.,
+        ..Style::default()
+    };
+    let items = [
+        Item::Circle {
+            center: P::new(10., 10.),
+            r: 5.,
+            style: Style {
+                fill: Some(Paint::Solid(Rgba::rgb(1., 0., 0.))),
+                ..pen.clone()
+            },
+        },
+        Item::Line {
+            pts: vec![P::new(0., 0.), P::new(500., 500.)],
+            closed: false,
+            style: pen.clone(),
+        },
+    ];
+    let view = Drawing {
+        items: &items,
+        bounds: Bounds::point(P::new(10., 10.)).grow(5.),
+        font: Font::builtin(),
+    };
+    assert_eq!(
+        helixdraw_geometry::bounds_of(&items, view.font),
+        Some(view.bounds)
+    );
+    let xml = svg::to_svg(view);
+    assert!(!xml.contains("stroke-width=") && xml.contains("#ff0000"));
+    let bytes = pdf::to_pdf(view).unwrap();
+    let out = String::from_utf8_lossy(&bytes);
+    assert!(!out.contains("\n0 w\n") && !out.contains("\nS\n") && out.contains("\nf\n"));
+
+    let clip = Bounds {
+        min: P::new(7., 6.),
+        max: P::new(13., 14.),
+    };
+    let region = Item::Rect {
+        min: clip.min,
+        max: clip.max,
+        radius: 0.,
+        style: pen,
+    };
+    let group = [Item::Clip {
+        region: Box::new(region),
+        items: items.to_vec(),
+    }];
+    assert_eq!(helixdraw_geometry::bounds_of(&group, view.font), Some(clip));
+    let clipped = Drawing {
+        items: &group,
+        ..view
+    };
+    assert!(svg::to_svg(clipped).contains("clip-path="));
+    let bytes = pdf::to_pdf(clipped).unwrap();
+    assert!(String::from_utf8_lossy(&bytes).contains("W\nn"));
+}
