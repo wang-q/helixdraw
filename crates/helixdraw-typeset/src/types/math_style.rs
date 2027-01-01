@@ -126,3 +126,33 @@ impl MathStyle {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn fractions_and_scripts_preserve_cramping_and_stop_at_scriptscript_size() {
+        use MathStyle::*;
+        for (style, num, sup, scale) in [
+            (Display, Text, Script, 1.),
+            (Text, Script, Script, 1.),
+            (Script, ScriptScript, ScriptScript, 0.7),
+            (ScriptScript, ScriptScript, ScriptScript, 0.5),
+        ] {
+            assert_eq!(style.numerator(), num);
+            assert_eq!(style.superscript(), sup);
+            assert_eq!(style.cramped().numerator(), num.cramped());
+            assert_eq!(style.cramped().superscript(), sup.cramped());
+            for s in [style, style.cramped()] {
+                assert_eq!(s.denominator(), num.cramped());
+                assert_eq!(s.subscript(), sup.cramped());
+                assert_eq!(s.size_multiplier(), scale);
+                assert_eq!(s.is_tight(), scale < 1.);
+                assert_eq!(s.is_display(), style == Display);
+                assert_eq!(s.is_cramped(), s != style);
+                assert_eq!(s.cramped(), style.cramped());
+            }
+        }
+    }
+}
