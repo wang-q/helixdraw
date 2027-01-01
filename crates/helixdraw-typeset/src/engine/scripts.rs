@@ -521,4 +521,36 @@ mod tests {
         let gap = sup_shift + sub_shift - sup.depth * sup_scale - sub.height * sub_scale;
         assert!((gap - 4. * opts.metrics().default_rule_thickness).abs() < 1e-9);
     }
+
+    #[test]
+    fn radical_selects_the_smallest_fitting_size_and_reserves_the_scaled_index() {
+        for (minimum, height) in [
+            (0.8, 1.),
+            (1., 1.),
+            (1.01, 1.2),
+            (1.3, 1.8),
+            (1.9, 2.4),
+            (2.7, 3.),
+            (4.2, 4.2),
+        ] {
+            assert_eq!(select_surd_height(minimum), height);
+        }
+        let opts = LayoutOptions::default();
+        let simple = layout_radical(&group(""), None, &opts);
+        let indexed = layout_radical(&group(""), Some(&ord('3')), &opts);
+        let BoxContent::Radical {
+            index: Some(index),
+            body,
+            index_scale,
+            index_offset,
+            ..
+        } = indexed.content
+        else {
+            panic!()
+        };
+        assert_eq!(body.height, opts.metrics().x_height);
+        assert_eq!(index_scale, 0.5);
+        assert_eq!(index_offset, index.width * index_scale + 0.05);
+        assert!((indexed.width - simple.width - index_offset).abs() < 1e-9);
+    }
 }

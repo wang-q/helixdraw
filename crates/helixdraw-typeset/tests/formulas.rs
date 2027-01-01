@@ -133,6 +133,33 @@ fn a_font_on_an_expression_reaches_its_scripts_but_preserves_large_operators() {
 }
 
 #[test]
+fn widening_a_root_index_moves_the_radical_not_the_start_of_the_index() {
+    let root = |digits| {
+        draw(Node::Sqrt {
+            body: Box::new(ord('x')),
+            index: Some(Box::new(group(digits))),
+        })
+    };
+    let small = root("3");
+    let wide = root("34567");
+    assert_eq!(glyph(&small, '3'), glyph(&wide, '3'));
+    let (x, y, scale) = glyph(&wide, '7');
+    let (body, baseline, _) = glyph(&wide, 'x');
+    assert!(x + scale * draw(ord('7')).width < body);
+    assert_eq!(scale, 0.5);
+    assert!(y < baseline);
+    assert!(
+        (glyph(&wide, '√').0 - glyph(&small, '√').0 - (wide.width - small.width)).abs()
+            < 1e-9
+    );
+    let MathDraw::Line { x, width, .. } = wide.items[6] else {
+        panic!()
+    };
+    assert_eq!(x, body);
+    assert_eq!(width, draw(ord('x')).width);
+}
+
+#[test]
 fn a_binomial_has_two_delimiters_and_no_fraction_rule() {
     let fraction = |with_bar| Node::GenFrac {
         continued: false,

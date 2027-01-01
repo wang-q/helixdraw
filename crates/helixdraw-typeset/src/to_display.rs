@@ -347,7 +347,8 @@ fn emit_box(
                     let child_scale = scale * index_scale;
                     Some(EmitAction::Box {
                         lbox: index_box,
-                        x: surd_x + (5.0 / 18.0) * scale,
+                        // The index starts at the root box, before the reserved offset.
+                        x: x + (5.0 / 18.0) * scale,
                         y: index_baseline_y,
                         scale: child_scale,
                     })

@@ -2,6 +2,8 @@
 
 ## Unreleased - ReleaseDate
 
+- Place root indices relative to the start of the radical box so wide indices
+  stay clear of the radicand.
 - Keep the original glyph and spacing of simulated bold operators while
   offsetting only the shadow.
 - Apply the optional vertical gap on each formula line break.

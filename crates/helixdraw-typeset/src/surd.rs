@@ -15,3 +15,27 @@ pub fn surd_font_for_inner_height(h: f64) -> FontId {
         FontId::Size4Regular
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_five_radical_sizes_increase_and_use_real_surd_glyphs() {
+        use FontId::*;
+        let mut previous = 0.;
+        for (size, id) in [
+            (1., MainRegular),
+            (1.1, Size1Regular),
+            (1.5, Size2Regular),
+            (2.1, Size3Regular),
+            (2.7, Size4Regular),
+        ] {
+            assert_eq!(surd_font_for_inner_height(size), id);
+            let [_, bottom, _, top] = id.glyph_bounds('√' as u32).unwrap();
+            assert!(top - bottom > previous);
+            previous = top - bottom;
+        }
+        assert_eq!(surd_font_for_inner_height(10.), Size4Regular);
+    }
+}
