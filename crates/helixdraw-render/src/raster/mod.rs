@@ -889,4 +889,50 @@ mod tests {
             }
         }
     }
+
+    #[test]
+    fn a_side_fade_covers_the_curve_and_both_arrowheads_once() {
+        let mut style = Style {
+            stroke: Some(RED),
+            width: 2.,
+            arrow: Arrow::Both,
+            ..Style::default()
+        };
+        let head = Tip {
+            kind: TipKind::Latex,
+            fill: TipFill::Colour(BLUE),
+            ink: Some(BLUE),
+            line: 1.,
+            ..Tip::head(2.)
+        };
+        style.heads.start[0] = head;
+        style.heads.end[0] = head;
+        style.heads.nstart = 1;
+        style.heads.nend = 1;
+        style.heads.quick_start = true;
+        style.heads.quick_end = true;
+        let mut arch = Item::Curve {
+            p0: P::new(6., 4.),
+            c1: P::new(6., 28.),
+            c2: P::new(58., 28.),
+            p3: P::new(58., 4.),
+            style,
+        };
+        let plain = pixels(std::slice::from_ref(&arch)).unwrap();
+        assert!(plain.pixel(32, 10).unwrap().red() > 248);
+        for x in [6, 57] {
+            assert_eq!(plain.pixel(x, 23).unwrap().blue(), 255);
+        }
+        arch.style_mut().unwrap().fading = Some(Fading::Side {
+            side: Side::East,
+            angle: 0.,
+        });
+        let faded = pixels(&[arch]).unwrap();
+        let left = faded.pixel(6, 23).unwrap();
+        let right = faded.pixel(57, 23).unwrap();
+        assert!(left.blue() > 215 && right.blue() < 40);
+        let total = u16::from(left.blue()) + u16::from(right.blue());
+        assert!(total.abs_diff(255) <= 1);
+        assert!(faded.pixel(32, 10).unwrap().red().abs_diff(128) < 5);
+    }
 }
