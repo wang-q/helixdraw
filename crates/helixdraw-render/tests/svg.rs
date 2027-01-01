@@ -1,7 +1,7 @@
 //! Exercise the document writers with public IR only.
 use helixdraw_render::{
     ir::{
-        Anchor, Bounds, Drawing, FillRule, Item, P, Rgba, Style,
+        Anchor, Bounds, Drawing, FillRule, Item, P, PicCall, Rgba, SourceOrigin, Style,
         font::{Cut, Face, Font},
     },
     svg::{self, SvgOptions},
@@ -78,6 +78,75 @@ fn outlines_reuse_one_path_per_cut_and_advance_over_spaces() {
     assert_eq!(out.matches("xlink:href=\"#glyph1\"").count(), 1);
     assert!(out.contains("translate(13.2 -12)") && out.contains("translate(27.6 -12)"));
     assert!(!out.contains("<text"));
+}
+
+#[test]
+fn source_groups_preserve_the_definition_and_the_call_in_nested_clips() {
+    let text = label("A", Face::Ui, Cut::Plain);
+    let items = [clip(vec![Item::Opacity {
+        opacity: 0.25,
+        items: vec![text],
+        excluded: vec![],
+    }])];
+    let mut leaf = SourceOrigin::leaf(3, Some(4));
+    leaf.usepic = Some(PicCall {
+        line: 15,
+        each_copy: Some(2),
+    });
+    let mut group = SourceOrigin::leaf(10, None);
+    group.children.push(leaf);
+    let mut parent = SourceOrigin::leaf(9, None);
+    assert!(
+        svg::to_svg_with_source_map(page(&items), &[])
+            .unwrap_err()
+            .contains("length")
+    );
+    assert!(
+        svg::to_svg_with_source_map(page(&items), std::slice::from_ref(&parent))
+            .unwrap_err()
+            .contains("inside")
+    );
+    parent.children.push(group);
+    let out = svg::to_svg_with_source_map(page(&items), &[parent]).unwrap();
+    assert_eq!(out.matches("data-hxs-line=").count(), 3);
+    assert!(out.contains(r#"data-hxs-line="3" data-hxs-each-copy="4" data-hxs-usepic-line="15" data-hxs-usepic-each-copy="2""#));
+    assert_eq!(out.matches("<g ").count(), out.matches("</g>").count());
+}
+
+#[test]
+fn title_alt_and_label_escape_independently() {
+    let items = [label(" <A> & \"B\" \r", Face::Serif, Cut::Italic)];
+    let html = svg::to_html(page(&items), "A&B");
+    let named = svg::with_alt(html, "A < B\n\t\"yes\"").unwrap();
+    assert!(named.contains("<title>A&amp;B</title>"));
+    assert!(
+        named.contains(r#"role="img" aria-label="A &lt; B&#10;&#9;&quot;yes&quot;""#)
+    );
+    assert!(named.contains(" &lt;A&gt; &amp; &quot;B&quot; &#13;"));
+    assert!(named.contains(r#"white-space="pre""#));
+    assert!(named.contains(r#"viewBox="-8 -32 88 36""#));
+    assert!(svg::with_alt(named, "again").is_err());
+}
+
+#[test]
+fn invalid_xml_is_reported_through_each_fallible_entry_point() {
+    let bad = [label("x\0", Face::Ui, Cut::Plain)];
+    let fig = page(&bad);
+    assert!(
+        svg::to_svg_with_options(fig, SvgOptions::default())
+            .unwrap_err()
+            .contains("U+0000")
+    );
+    assert_eq!(
+        svg::to_svg_with_source_map(fig, &[SourceOrigin::leaf(3, None)]).unwrap_err(),
+        "invalid XML character in SVG text"
+    );
+    assert!(
+        svg::to_html_with_options(page(&[]), "\u{b}", SvgOptions::default()).is_err()
+    );
+    assert!(svg::to_html_with_fonts(fig, "title").is_err());
+    assert!(svg::to_html_with_subsets(fig, "title").is_err());
+    assert!(svg::with_alt(svg::to_svg(page(&[])), "\0").is_err());
 }
 
 #[test]
