@@ -68,39 +68,25 @@ pub fn layout(nodes: &[Node], options: &PublicLayoutOptions) -> LayoutBox {
 /// KaTeX `binLeftCanceller` / `binRightCanceller` (TeXbook p.442–446, Rules 5–6).
 /// Binary operators become ordinary in certain contexts so spacing matches TeX/KaTeX.
 fn apply_bin_cancellation(raw: &[Option<MathClass>]) -> Vec<Option<MathClass>> {
-    let n = raw.len();
+    use MathClass::*;
+    // Spaces and explicit kerns have no class. Look through them on both sides.
     let mut eff = raw.to_vec();
-    for i in 0..n {
-        if raw[i] != Some(MathClass::Bin) {
-            continue;
+    let mut atoms = raw
+        .iter()
+        .enumerate()
+        .filter_map(|(i, c)| c.map(|c| (i, c)))
+        .peekable();
+    let mut prev = None;
+    while let Some((i, current)) = atoms.next() {
+        if current == Bin {
+            let next = atoms.peek().map(|&(_, c)| c);
+            if matches!(prev, None | Some(Bin | Open | Rel | Op | Punct))
+                || matches!(next, None | Some(Rel | Close | Punct))
+            {
+                eff[i] = Some(Ord);
+            }
         }
-        let prev = if i == 0 { None } else { raw[i - 1] };
-        let left_cancel = matches!(
-            prev,
-            None | Some(MathClass::Bin)
-                | Some(MathClass::Open)
-                | Some(MathClass::Rel)
-                | Some(MathClass::Op)
-                | Some(MathClass::Punct)
-        );
-        if left_cancel {
-            eff[i] = Some(MathClass::Ord);
-        }
-    }
-    for i in 0..n {
-        if raw[i] != Some(MathClass::Bin) {
-            continue;
-        }
-        let next = if i + 1 < n { raw[i + 1] } else { None };
-        let right_cancel = matches!(
-            next,
-            None | Some(MathClass::Rel)
-                | Some(MathClass::Close)
-                | Some(MathClass::Punct)
-        );
-        if right_cancel {
-            eff[i] = Some(MathClass::Ord);
-        }
+        prev = Some(current);
     }
     eff
 }
@@ -730,5 +716,106 @@ fn family_to_math_class(family: AtomFamily) -> MathClass {
         AtomFamily::Close => MathClass::Close,
         AtomFamily::Punct => MathClass::Punct,
         AtomFamily::Inner => MathClass::Inner,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    use crate::tests::{group, ord};
+
+    #[test]
+    fn binary_operators_become_ordinary_at_group_edges_and_next_to_relations() {
+        use MathClass::*;
+        for left in [Op, Bin, Open, Rel, Punct] {
+            let classes =
+                apply_bin_cancellation(&[Some(Ord), Some(left), Some(Bin), Some(Ord)]);
+            assert_eq!(classes[2], Some(Ord), "{left:?}");
+        }
+        for right in [Rel, Close, Punct] {
+            let classes = apply_bin_cancellation(&[Some(Ord), Some(Bin), Some(right)]);
+            assert_eq!(classes[1], Some(Ord));
+        }
+        assert_eq!(
+            apply_bin_cancellation(&[Some(Bin), Some(Ord), Some(Bin)]),
+            [Some(Ord); 3]
+        );
+    }
+
+    #[test]
+    fn explicit_spacing_does_not_change_the_class_of_a_binary_operator() {
+        use MathClass::*;
+        assert_eq!(
+            apply_bin_cancellation(&[Some(Ord), None, Some(Bin), None, Some(Ord)]),
+            [Some(Ord), None, Some(Bin), None, Some(Ord)]
+        );
+        assert_eq!(
+            apply_bin_cancellation(&[Some(Ord), None, Some(Bin), None, Some(Close)])[2],
+            Some(Ord)
+        );
+    }
+
+    #[test]
+    fn math_choice_selects_by_size_even_when_cramped() {
+        use MathStyle::*;
+        let choice = Node::MathChoice {
+            display: vec![group("1111")],
+            text: vec![group("111")],
+            script: vec![group("11")],
+            scriptscript: vec![ord('1')],
+        };
+        for (style, count) in [
+            (DisplayCramped, 4.),
+            (TextCramped, 3.),
+            (ScriptCramped, 2.),
+            (ScriptScriptCramped, 1.),
+        ] {
+            let opts = LayoutOptions::default().with_style(style);
+            assert_eq!(
+                layout_node(&choice, &opts).width,
+                count * layout_node(&ord('1'), &opts).width
+            );
+        }
+    }
+
+    #[test]
+    fn an_explicit_math_class_survives_attaching_a_script() {
+        use MathClass::*;
+        for (tag, class) in [
+            ("mord", Ord),
+            ("mop", Op),
+            ("mbin", Bin),
+            ("mrel", Rel),
+            ("mopen", Open),
+            ("mclose", Close),
+            ("mpunct", Punct),
+            ("minner", Inner),
+        ] {
+            let base = Node::MClass {
+                mclass: tag.into(),
+                body: vec![ord('x')],
+            };
+            let node = Node::SupSub {
+                base: Some(Box::new(base)),
+                sup: Some(Box::new(ord('1'))),
+                sub: None,
+            };
+            assert_eq!(node_math_class(&node), Some(class));
+        }
+    }
+
+    #[test]
+    fn relative_lengths_use_the_current_style_and_preserve_negative_kerns() {
+        use Measurement::*;
+        for style in [MathStyle::Text, MathStyle::Script] {
+            let opts = LayoutOptions::default().with_style(style);
+            assert_eq!(measurement_to_em(&Em(-0.5), &opts), -0.5);
+            assert_eq!(measurement_to_em(&Ex(1.), &opts), opts.metrics().x_height);
+            assert!(
+                (measurement_to_em(&Mu(18.), &opts) - opts.metrics().quad).abs() < 1e-9
+            );
+            assert_eq!(measurement_to_em(&Pt(5.), &opts), 0.5);
+        }
     }
 }

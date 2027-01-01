@@ -81,3 +81,27 @@ pub fn atom_spacing(left: MathClass, right: MathClass, tight: bool) -> f64 {
 pub fn mu_to_em(mu: f64, quad: f64) -> f64 {
     mu * quad / 18.0
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn tight_math_keeps_operator_spacing_but_drops_binary_and_relation_glue() {
+        use MathClass::*;
+        for (left, right, regular, tight) in [
+            (Ord, Bin, 4., 0.),
+            (Rel, Ord, 5., 0.),
+            (Close, Op, 3., 3.),
+            (Op, Ord, 3., 3.),
+            (Open, Ord, 0., 0.),
+            (Punct, Inner, 3., 0.),
+            (Inner, Close, 0., 0.),
+        ] {
+            assert_eq!(atom_spacing(left, right, false), regular);
+            assert_eq!(atom_spacing(left, right, true), tight);
+        }
+        assert_eq!(mu_to_em(18., 1.25), 1.25);
+        assert_eq!(mu_to_em(-9., 1.), -0.5);
+    }
+}
