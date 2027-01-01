@@ -2245,4 +2245,21 @@ mod tests {
         let half = sub_cubic(p, q, q, p, 6., true);
         assert_eq!(half, (p, P::new(5., 0.), P::new(7., 0.), P::new(7., 0.)));
     }
+
+    #[test]
+    fn quarter_circle_handles_are_tangent_in_both_directions() {
+        let center = P::new(2., 5.);
+        assert!(arc_cubics(center, 0., 0., 90.).is_empty());
+        assert!(arc_cubics(center, 2., 0., 0.).is_empty());
+        for sign in [-1., 1.] {
+            let arc = arc_cubics(center, 2., 0., sign * 90.);
+            let &[(p0, c1, c2, p3)] = arc.as_slice() else {
+                panic!()
+            };
+            assert_eq!(p0, P::new(4., 5.));
+            assert!(dist(c1, p0.shifted(0., sign * KAPPA * 2.)) < 1e-5);
+            assert!(dist(c2, p3.shifted(KAPPA * 2., 0.)) < 1e-5);
+            assert!(dist(p3, center.shifted(0., sign * 2.)) < 1e-5);
+        }
+    }
 }

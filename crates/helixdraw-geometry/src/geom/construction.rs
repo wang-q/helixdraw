@@ -369,4 +369,38 @@ mod tests {
         assert!(hobby(&[o, o], false).is_err());
         assert!(hobby(&[o, P::new(2., 1.)], true).is_err());
     }
+
+    #[test]
+    fn three_knots_choose_the_long_arc_even_across_the_angle_wrap() {
+        let east = P::new(6., 0.);
+        let west = P::new(-6., 0.);
+        let south = P::new(0., -6.);
+        let forward = arc_through(east, west, south).unwrap();
+        let reverse = arc_through(south, west, east).unwrap();
+        assert_eq!(forward.segs.len(), 3);
+        assert_eq!(reverse.segs.len(), 3);
+        let mut start = east;
+        for (i, (&f, &r)) in forward
+            .segs
+            .iter()
+            .zip(reverse.segs.iter().rev())
+            .enumerate()
+        {
+            let Seg::Curve { c1, c2, to } = f else {
+                panic!()
+            };
+            let Seg::Curve {
+                c1: back1,
+                c2: back2,
+                to: back,
+            } = r
+            else {
+                panic!()
+            };
+            let near = |a: P, b: P| (a.x - b.x).hypot(a.y - b.y) < 1e-5;
+            assert!(near(to, [P::new(0., 6.), west, south][i]));
+            assert!(near(start, back) && near(c1, back2) && near(c2, back1));
+            start = to;
+        }
+    }
 }
