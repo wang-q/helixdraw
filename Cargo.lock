@@ -126,7 +126,7 @@ checksum = "735eaa21a6a5ffb2e84362faaeb90c05ba8e19797ca30428478cb6ea3a4921bc"
 
 [[package]]
 name = "helixdraw"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "helixdraw-geometry",
  "helixdraw-ir",
@@ -136,21 +136,21 @@ dependencies = [
 
 [[package]]
 name = "helixdraw-geometry"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "helixdraw-ir",
 ]
 
 [[package]]
 name = "helixdraw-ir"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "ttf-parser",
 ]
 
 [[package]]
 name = "helixdraw-render"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "flate2",
  "helixdraw-geometry",
@@ -164,7 +164,7 @@ dependencies = [
 
 [[package]]
 name = "helixdraw-typeset"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "helixdraw-ir",
 ]

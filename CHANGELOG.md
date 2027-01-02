@@ -2,6 +2,8 @@
 
 ## Unreleased - ReleaseDate
 
+## 0.1.1 - 2027-01-02
+
 - Measure wide formula glyphs with the drawing's regular text font, use
   their ink in drawing bounds and SVG, PDF and PNG, and report missing
   outlines during fragment layout. PDF shares the text font subset.
