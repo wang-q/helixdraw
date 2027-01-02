@@ -54,6 +54,66 @@ fn page(items: &[Item]) -> Drawing<'_> {
 }
 
 #[test]
+fn formula_and_text_share_one_drawing_font_and_keep_visible_ink() -> Result<(), String> {
+    use helixdraw::{
+        ir::{
+            font::{Cut, Face, math},
+            layout::Align,
+        },
+        typeset::fragment::{Options, Part, typeset},
+    };
+    let font = Font::from_bytes(math::font_data("AMS-Regular").unwrap())?;
+    let options = Options {
+        font: &font,
+        face: Face::Ui,
+        cut: Cut::Plain,
+        size: 18.,
+        color: Rgba::rgb(0.2, 0.3, 0.5),
+        width: None,
+        align: Align::Left,
+    };
+    let formula = Part::Math {
+        style: MathStyle::Inline,
+        source: "",
+        body: vec![Node::Smash {
+            body: Box::new(Node::Ord {
+                glyph: Glyph::new('✓'),
+                mode: Mode::Text,
+            }),
+            smash_height: true,
+            smash_depth: true,
+        }],
+    };
+    let block = typeset(&[Part::Text("✓"), formula], options)?;
+    let items: Vec<_> = block
+        .into_row()
+        .items
+        .into_iter()
+        .map(|(item, _)| item)
+        .collect();
+    let Item::Math { parts, pos, .. } = &items[1] else {
+        panic!()
+    };
+    assert_eq!(parts.baseline, 0.);
+    assert!(parts.height > 0.);
+    assert!((pos.x - font.width("✓", 18.)).abs() < 1e-5);
+    let drawing = Drawing {
+        bounds: bounds_of(&items, &font).unwrap(),
+        font: &font,
+        items: &items,
+    };
+    let xml = svg::to_svg(drawing);
+    assert_eq!(xml.matches("<path ").count(), 1);
+    let bytes = pdf::to_pdf(drawing)?;
+    let pdf = String::from_utf8_lossy(&bytes);
+    assert_eq!(pdf.matches("/ToUnicode").count(), 1);
+    assert_eq!(pdf.matches("> <2713>").count(), 1);
+    #[cfg(feature = "png")]
+    helixdraw::render::png::to_png(drawing, 2)?;
+    Ok(())
+}
+
+#[test]
 fn a_labeled_map_keeps_the_source_letters_and_places_the_superscript() {
     for variable in ['x', '𝑥'] {
         let Item::Math { parts, size, .. } = mapping(variable) else {

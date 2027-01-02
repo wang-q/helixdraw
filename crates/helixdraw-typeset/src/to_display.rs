@@ -1,5 +1,8 @@
 use crate::types::PathCommand;
-use helixdraw_ir::{MathDraw as DisplayItem, MathLayout as DisplayList};
+use helixdraw_ir::{
+    MathDraw as DisplayItem, MathLayout as DisplayList,
+    font::math::{Faces, FontId},
+};
 
 use crate::layout_box::{BoxContent, LayoutBox, VBoxChildKind};
 use crate::resource_limits::vertical_dash_count;
@@ -8,6 +11,11 @@ use crate::surd::surd_font_for_inner_height;
 /// Unicode √ (U+221A), same glyph KaTeX uses for `\sqrt` surd.
 const SURD_CHAR: u32 = 0x221A;
 
+#[cfg(test)]
+pub fn to_display_list(root: &LayoutBox) -> DisplayList {
+    display_with_faces(root, None)
+}
+
 /// Convert a LayoutBox tree into a flat DisplayList with absolute coordinates.
 ///
 /// The coordinate system:
@@ -15,7 +23,10 @@ const SURD_CHAR: u32 = 0x221A;
 /// - y increases downward (screen coordinates)
 /// - The origin (0, 0) is at the top-left of the bounding box
 /// - The baseline is at y = height
-pub fn to_display_list(root: &LayoutBox) -> DisplayList {
+pub(super) fn display_with_faces(
+    root: &LayoutBox,
+    faces: Option<&Faces<'_>>,
+) -> DisplayList {
     let mut items = Vec::new();
     let baseline_y = root.height;
     emit_box(root, 0.0, baseline_y, 1.0, &mut items);
@@ -36,7 +47,7 @@ pub fn to_display_list(root: &LayoutBox) -> DisplayList {
     // where content extends beyond the nominal box dimensions.
     // Nested zero-width constructs keep their overflow outside the parent
     // advance. The drawing bounds include glyph and rectangle overhangs.
-    let (min_x, max_x, min_y, max_y) = compute_visual_bounds(&items);
+    let (min_x, max_x, min_y, max_y) = compute_visual_bounds(&items, faces);
 
     let mut width = root.width;
     let mut height = root.height;
@@ -702,7 +713,10 @@ fn emit_box(
 /// Compute the visual bounding box from line, rect, and path items (paths only when
 /// coordinates are within a sane em range — skips huge KaTeX `viewBox` artifacts).
 /// Returns (min_x, max_x, min_y, max_y) in em coordinates.
-fn compute_visual_bounds(items: &[DisplayItem]) -> (f64, f64, f64, f64) {
+fn compute_visual_bounds(
+    items: &[DisplayItem],
+    faces: Option<&Faces<'_>>,
+) -> (f64, f64, f64, f64) {
     let mut min_x = f64::MAX;
     let mut max_x = f64::MIN;
     let mut min_y = f64::MAX;
@@ -722,6 +736,16 @@ fn compute_visual_bounds(items: &[DisplayItem]) -> (f64, f64, f64, f64) {
                 char_code,
                 ..
             } => {
+                if *font == FontId::CjkRegular
+                    && let Some([left, bottom, right, top]) =
+                        faces.and_then(|f| f.glyph_bounds(*font, *char_code))
+                {
+                    min_x = min_x.min(x + left * scale);
+                    max_x = max_x.max(x + right * scale);
+                    min_y = min_y.min(y - top * scale);
+                    max_y = max_y.max(y - bottom * scale);
+                    continue;
+                }
                 let (w, h, d) = crate::metrics::get_char_metrics(*font, *char_code)
                     .map(|m| (m.width, m.height, m.depth))
                     .unwrap_or((0.0, 0.0, 0.0));
@@ -857,7 +881,7 @@ mod tests {
                 PathCommand::Close,
             ],
         };
-        assert_eq!(compute_visual_bounds(&[path]), (0., 5., -5., 4.));
+        assert_eq!(compute_visual_bounds(&[path], None), (0., 5., -5., 4.));
     }
 
     #[test]
@@ -894,15 +918,15 @@ mod tests {
                 color: INK,
             },
         ];
-        assert_eq!(compute_visual_bounds(&items), (-1., 4., -3., 4.));
+        assert_eq!(compute_visual_bounds(&items, None), (-1., 4., -3., 4.));
         for original in items {
             let mut moved = original.clone();
             let (x0, x1, y0, y1) =
-                compute_visual_bounds(std::slice::from_ref(&original));
+                compute_visual_bounds(std::slice::from_ref(&original), None);
             shift_item_x(&mut moved, 4.);
             shift_item_y(&mut moved, -2.);
             assert_eq!(
-                compute_visual_bounds(std::slice::from_ref(&moved)),
+                compute_visual_bounds(std::slice::from_ref(&moved), None),
                 (x0 + 4., x1 + 4., y0 - 2., y1 - 2.)
             );
             shift_item_x(&mut moved, -4.);

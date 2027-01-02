@@ -130,7 +130,7 @@ fn children<'a>(box_: &'a LayoutBox, mut visit: impl FnMut(&'a LayoutBox)) {
 
 /// Validate the output-work budget of a completed layout without creating drawing items.
 ///
-/// Call after [`crate::layout`] and before [`crate::to_display_list`] when handling
+/// Call after layout and before emitting drawing instructions when handling
 /// untrusted input. This does not modify the layout. The check covers drawing-item
 /// costs and dashed separator dimensions, not arbitrary hand-built tree validity.
 pub fn validate_layout(root: &LayoutBox) -> Result<(), String> {

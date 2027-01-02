@@ -42,7 +42,7 @@ use crate::layout_box::{
     BoxContent, LayoutBox, PlacedBox, PlacedRule, RunGlyph, VBoxChild, VBoxChildKind,
 };
 use crate::layout_options::LayoutOptions as PublicLayoutOptions;
-use crate::scoped_options::ScopedOptions as LayoutOptions;
+use crate::scoped_options::{DrawingGlyphs, ScopedOptions as LayoutOptions};
 
 use crate::spacing::{MathClass, atom_spacing, mu_to_em};
 use crate::stacked_delim::make_stacked_delim_if_needed;
@@ -60,9 +60,17 @@ fn style_str_to_math_style(style: &StyleStr) -> MathStyle {
     }
 }
 
-/// Main entry point: lay out a list of Nodes into a LayoutBox.
+#[cfg(test)]
 pub fn layout(nodes: &[Node], options: &PublicLayoutOptions) -> LayoutBox {
-    layout_expression(nodes, &LayoutOptions::new(options.clone()), true)
+    layout_with_font_source(nodes, options, None)
+}
+
+pub(super) fn layout_with_font_source<'a>(
+    nodes: &[Node],
+    options: &PublicLayoutOptions,
+    drawing: Option<&'a DrawingGlyphs<'a>>,
+) -> LayoutBox {
+    layout_expression(nodes, &LayoutOptions::new(options.clone(), drawing), true)
 }
 
 /// KaTeX `binLeftCanceller` / `binRightCanceller` (TeXbook p.442–446, Rules 5–6).

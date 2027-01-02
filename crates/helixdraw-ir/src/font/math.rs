@@ -1,6 +1,6 @@
 //! Embedded math faces, glyph mappings and access to parsed TTF data.
 
-use std::sync::OnceLock;
+use std::{cell::OnceCell, sync::OnceLock};
 
 type Face = ttf_parser::Face<'static>;
 
@@ -12,14 +12,14 @@ struct Embedded {
 // The face name used by the IR is also the suffix of the bundled TTF file.
 macro_rules! embedded_fonts {
     ($($id:ident => $name:literal),+ $(,)?) => {
-        /// Font families used by math layout. CJK glyphs use system fallback.
+        /// Font families used by math layout.
         #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
         pub enum FontId {
             $(
                 #[doc = concat!("Bundled math face `KaTeX_", $name, ".ttf`.")]
                 $id,
             )+
-            /// Fallback face for CJK characters. It has no bundled outlines.
+            /// Wide glyphs supplied by the drawing's regular text font.
             CjkRegular,
         }
 
@@ -104,19 +104,56 @@ pub fn font_data(face: &str) -> Option<&'static [u8]> {
     Some(FontId::parse(face)?.embedded()?.data)
 }
 
-/// Borrow a parsed embedded face. System fallback names have no embedded file.
+/// Borrow a parsed embedded face. The drawing font has no embedded file.
 pub fn font_face(face: &str) -> Option<&'static Face> {
     FontId::parse(face)?.face()
 }
 
-impl FontId {
+/// Formula faces for one pass over a drawing. The default has only bundled faces.
+#[derive(Default)]
+pub struct Faces<'a> {
+    drawing: Option<&'a super::Font>,
+    regular: OnceCell<Option<Box<ttf_parser::Face<'a>>>>,
+}
+
+impl<'a> Faces<'a> {
+    /// Use the drawing's regular font for `CJK-Regular`, parsing it on first use.
+    pub fn new(font: &'a super::Font) -> Self {
+        Self {
+            drawing: Some(font),
+            ..Self::default()
+        }
+    }
+
+    /// Resolve a formula face. A drawing font must contain the requested slot.
+    pub fn face(&self, font: FontId, slot: char) -> Option<&ttf_parser::Face<'a>> {
+        if font != FontId::CjkRegular {
+            return font.face();
+        }
+        let drawing = self.drawing?;
+        let face = self
+            .regular
+            .get_or_init(|| super::face(drawing).map(Box::new))
+            .as_deref()?;
+        face.glyph_index(slot).filter(|glyph| glyph.0 != 0)?;
+        Some(face)
+    }
+
     /// Ink edges `[left, bottom, right, top]` in em from the glyph's baseline origin.
-    pub fn glyph_bounds(self, code: u32) -> Option<[f64; 4]> {
-        let face = self.face()?;
-        let id = face.glyph_index(glyph_slot(self, code))?;
+    pub fn glyph_bounds(&self, font: FontId, code: u32) -> Option<[f64; 4]> {
+        let slot = glyph_slot(font, code);
+        let face = self.face(font, slot)?;
+        let id = face.glyph_index(slot)?;
         let r = face.glyph_bounding_box(id)?;
         let em = f64::from(face.units_per_em());
         Some([r.x_min, r.y_min, r.x_max, r.y_max].map(|v| f64::from(v) / em))
+    }
+}
+
+impl FontId {
+    /// Ink edges `[left, bottom, right, top]` in em for a bundled glyph.
+    pub fn glyph_bounds(self, code: u32) -> Option<[f64; 4]> {
+        Faces::default().glyph_bounds(self, code)
     }
 
     /// Borrow the cached face. Returns `None` for the CJK fallback or an
@@ -162,6 +199,35 @@ pub use super::math_alpha::{
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn formula_faces_are_local_to_the_drawing_and_reuse_the_parsed_file() {
+        let font =
+            super::super::Font::from_bytes(font_data("AMS-Regular").unwrap()).unwrap();
+        let faces = Faces::new(&font);
+        let wide = FontId::CjkRegular;
+        assert!(Faces::default().face(wide, '✓').is_none());
+        assert!(
+            Faces::new(super::super::Font::builtin())
+                .face(wide, '✓')
+                .is_none()
+        );
+        assert!(faces.regular.get().is_none());
+        assert_eq!(
+            faces.glyph_bounds(FontId::MathItalic, '𝑥' as u32),
+            FontId::MathItalic.glyph_bounds('x' as u32)
+        );
+        assert!(faces.regular.get().is_none());
+        assert_eq!(
+            faces.glyph_bounds(wide, '✓' as u32),
+            FontId::AmsRegular.glyph_bounds('✓' as u32)
+        );
+        assert!(std::ptr::eq(
+            faces.face(wide, '✓').unwrap(),
+            faces.face(wide, '★').unwrap()
+        ));
+        assert!(faces.face(wide, '汉').is_none());
+    }
 
     #[test]
     fn ink_extents_use_the_mapped_slot_and_exclude_blank_glyphs() {

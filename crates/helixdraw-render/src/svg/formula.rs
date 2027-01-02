@@ -2,7 +2,7 @@
 use crate::ir::{
     MathDraw as DisplayItem, MathLayout as DisplayList, MathPath as PathCommand,
     Rgba as Color,
-    font::math::{FontId, glyph_slot},
+    font::math::{Faces, FontId, glyph_slot},
 };
 use std::fmt::Write;
 
@@ -33,7 +33,7 @@ struct Scale {
 /// Render already laid out formula commands at a given pixel size.
 pub fn formula_fragment(list: &DisplayList, size: f32) -> Fragment {
     let mut body = String::new();
-    write_body(&mut body, list, size);
+    write_body(&mut body, list, size, &Faces::default());
     let (left, right) = list.horizontal_overhang();
     let rounded = |n: f64| {
         format!("{:.6}", n * f64::from(size))
@@ -52,7 +52,12 @@ pub fn formula_fragment(list: &DisplayList, size: f32) -> Fragment {
     }
 }
 
-pub(super) fn write_body(body: &mut String, list: &DisplayList, size: f32) {
+pub(super) fn write_body(
+    body: &mut String,
+    list: &DisplayList,
+    size: f32,
+    faces: &Faces<'_>,
+) {
     let em = f64::from(size);
     let context = Scale {
         em,
@@ -72,7 +77,7 @@ pub(super) fn write_body(body: &mut String, list: &DisplayList, size: f32) {
                     continue;
                 }
                 let ch = glyph_slot(*font, *char_code);
-                let face = font.face();
+                let face = faces.face(*font, ch);
                 let px = (*x * em) as f32;
                 let py = (*y * em) as f32;
                 let size = (*scale * em) as f32;

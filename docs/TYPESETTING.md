@@ -231,7 +231,15 @@ fn main() -> Result<(), String> {
 
 `with_italic` 指定斜体。粗斜体优先用附带的斜体，再用附带的粗体，两者都没有时用内置粗斜体。
 `Face::Serif` 始终使用内置衬线字体。`Face::Mono` 按每字符 0.6 em 计宽，`font::file` 返回 `None`。
-数学字形由公式节点和数学字体决定。排版、[量框](DRAWING.md#量框与裁剪)和写出应使用同一份字体。
+
+公式先用节点指定的数学字体。遇到数学字体未收录的汉字、假名或全角标点时，
+`fragment::typeset` 从 `Options::font` 的常规字面读取进宽和轮廓。缺少轮廓时，错误中给出字符和码位。
+例如，内置字体排不了公式中的“对”，错误中会有 `U+5BF9`。将含有这些字的字体交给
+`Options::font`，再将同一份字体传给 `bounds_of` 和 `Drawing::font`。
+SVG 和 PNG 使用该字形的轮廓，PDF 与普通正文共用字体子集，复制时保留原字符。
+
+单独使用 `prepare` 或 `typeset::typeset` 时没有图稿字体，上述宽字符的进宽按 1 em 估算。
+直接输出 `svg::formula_fragment` 也没有图稿字体。需要精确量字时，使用[片段排版](#给图注分行)并写出整张图。
 
 `measure().width` 用于接排下一个片段。斜体和公式的轮廓可能超出进宽，整张图用 `bounds_of` 量框。
 如果只取 `render::svg::formula_fragment`，`ascent` 给出排版时预留的名义高度，

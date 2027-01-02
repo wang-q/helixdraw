@@ -939,7 +939,7 @@ fn write_ink(
                 fmt(placed.origin.x),
                 fmt(-placed.origin.y - parts.metrics(*size).ascent),
             ));
-            formula::write_body(out, parts, *size);
+            formula::write_body(out, parts, *size, &crate::font::math::Faces::new(font));
             out.push_str("</g>\n");
         }
         Item::Point { .. } => {

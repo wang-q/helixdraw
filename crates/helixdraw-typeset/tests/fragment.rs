@@ -69,6 +69,84 @@ fn a_single_formula_and_a_mixed_line_use_the_same_prepared_glyphs() {
 }
 
 #[test]
+fn a_formula_uses_the_drawing_font_for_missing_wide_glyphs() {
+    use helixdraw_ir::{
+        MathDraw,
+        font::math::{FontId, font_data},
+    };
+
+    // Use a real non-square fallback glyph without relying on installed fonts.
+    let font = Font::from_bytes(font_data("AMS-Regular").unwrap()).unwrap();
+    let advance = font.advance('✓');
+    assert!(advance > 0. && advance < 1.);
+    let formula = Part::Math {
+        source: "✓✓",
+        style: MathStyle::Inline,
+        body: vec![
+            Node::Ord {
+                glyph: Glyph::new('✓'),
+                mode: Mode::Text
+            };
+            2
+        ],
+    };
+    let block = typeset(
+        &[formula],
+        Options {
+            font: &font,
+            ..options()
+        },
+    )
+    .unwrap();
+    assert!((block.measure().width - 20. * advance).abs() < 1e-5);
+    let row = block.into_row();
+    let Item::Math { parts, .. } = &row.items[0].0 else {
+        panic!()
+    };
+    let MathDraw::Glyph {
+        x,
+        font: FontId::CjkRegular,
+        ..
+    } = parts.items[1]
+    else {
+        panic!()
+    };
+    assert!((x - f64::from(advance)).abs() < 1e-6);
+    let [_, bottom, _, top] = FontId::AmsRegular.glyph_bounds('✓' as u32).unwrap();
+    assert!((parts.height - top).abs() < 1e-6);
+    assert!((parts.depth - (-bottom).max(0.)).abs() < 1e-6);
+}
+
+#[test]
+fn a_missing_formula_glyph_is_reported_before_building_a_drawing() {
+    for (ch, mode) in [
+        ('汉', Mode::Text),
+        ('汉', Mode::Math),
+        ('𠀀', Mode::Text),
+        ('。', Mode::Text),
+    ] {
+        let formula = || Part::Math {
+            source: "label",
+            style: MathStyle::Display,
+            body: vec![Node::Ord {
+                glyph: Glyph::new(ch),
+                mode,
+            }],
+        };
+        for parts in [
+            vec![formula()],
+            vec![Part::Text("A"), Part::Mbox(vec![formula()])],
+        ] {
+            let err = typeset(&parts, options()).err().unwrap();
+            assert!(
+                err.contains(ch) && err.contains(&format!("U+{:04X}", ch as u32)),
+                "{err}"
+            );
+        }
+    }
+}
+
+#[test]
 fn word_and_formula_are_one_unit_until_an_explicit_break() {
     let mut opts = options();
     opts.width = Some(12.);

@@ -16,7 +16,8 @@ use helixdraw_ir::{
 /// Host font and column geometry in logical pixels.
 #[derive(Clone, Copy)]
 pub struct Options<'a> {
-    /// Base text font. The same font should be available to the output writer.
+    /// Base text font, also used for wide glyphs missing from math faces.
+    /// Supply this same font to the output writer.
     pub font: &'a Font,
     /// Default text family, restored by [`FontChange::Normal`].
     pub face: Face,
@@ -275,8 +276,13 @@ impl Typesetter<'_> {
         body: &[Node],
         style: MathStyle,
     ) -> Result<Block, String> {
-        let parts =
-            crate::prepare_with_budget(body, self.color, style, &mut self.input_budget)?;
+        let parts = crate::prepare_with_budget(
+            body,
+            self.color,
+            style,
+            &mut self.input_budget,
+            Some(self.font),
+        )?;
         self.charge(parts.items.len().max(1))?;
         let metrics = parts.metrics(self.size);
         let item = Item::Math {
@@ -304,6 +310,7 @@ impl Typesetter<'_> {
 }
 
 /// Measure all parts, retaining native text, formulas, table rules and bullets.
+/// Returns an error if a wide formula glyph lacks an outline in the base font.
 pub fn typeset(parts: &[Part<'_>], options: Options<'_>) -> Result<Block, String> {
     let Options {
         font,

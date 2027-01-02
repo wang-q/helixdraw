@@ -350,6 +350,28 @@ fn glyph(font: FontId, ch: char, scale: f64) -> MathDraw {
 }
 
 #[test]
+fn the_drawing_font_supplies_formula_outlines_and_pdf_text() {
+    let font = Font::from_bytes(
+        helixdraw_render::ir::font::math::font_data("AMS-Regular").unwrap(),
+    )
+    .unwrap();
+    let items = [formula(vec![glyph(FontId::CjkRegular, '✓', 1.)], 0.)];
+    let drawing = Drawing {
+        font: &font,
+        ..page(&items)
+    };
+    let expected = [formula(vec![glyph(FontId::AmsRegular, '✓', 1.)], 0.)];
+    let bytes = pdf::to_pdf(drawing).unwrap();
+    assert!(String::from_utf8_lossy(&bytes).contains("> <2713>"));
+    assert_eq!(svg::to_svg(drawing), svg::to_svg(page(&expected)));
+    #[cfg(feature = "png")]
+    assert_eq!(
+        helixdraw_render::png::to_png(drawing, 1).unwrap(),
+        helixdraw_render::png::to_png(page(&expected), 1).unwrap()
+    );
+}
+
+#[test]
 fn fallback_glyphs_survive_svg_but_require_an_embeddable_face_for_pdf_and_png() {
     for ch in ['文', '🌱', '\u{0378}'] {
         let items = [formula(

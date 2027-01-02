@@ -22,18 +22,22 @@ pub use helixdraw_ir::font::math::{
 };
 pub use helixdraw_ir::{MathLayout as Prepared, Typeset};
 
+#[cfg(test)]
 use engine::layout;
+use helixdraw_ir::font::{Font, math::Faces};
 use helixdraw_ir::{MathStyle, Rgba};
 use layout_options::LayoutOptions;
 use node::Node;
 use resource_limits::validate_layout;
+#[cfg(test)]
 use to_display::to_display_list;
 use types::MathStyle as Engine;
 
 /// Validate and lay out resolved nodes once, without generating SVG or pixel geometry.
+/// Use [`fragment::typeset`] to measure wide fallback glyphs with a drawing font.
 pub fn prepare(nodes: &[Node], ink: Rgba, style: MathStyle) -> Result<Prepared, String> {
     let mut remaining = resource_limits::MAX_LAYOUT_OUTPUT_ITEMS;
-    prepare_with_budget(nodes, ink, style, &mut remaining)
+    prepare_with_budget(nodes, ink, style, &mut remaining, None)
 }
 
 fn prepare_with_budget(
@@ -41,6 +45,7 @@ fn prepare_with_budget(
     ink: Rgba,
     style: MathStyle,
     remaining: &mut usize,
+    font: Option<&Font>,
 ) -> Result<Prepared, String> {
     resource_limits::validate_input(nodes, remaining)?;
     // The engine's `Text` is TeX's text style, which is the one an inline
@@ -52,9 +57,22 @@ fn prepare_with_budget(
         MathStyle::Inline => Engine::Text,
     };
     let opts = LayoutOptions::default().with_style(engine).with_color(ink);
-    let result = layout(nodes, &opts);
+    let drawing = font.map(|font| scoped_options::DrawingGlyphs {
+        faces: Faces::new(font),
+        missing: Default::default(),
+    });
+    let result = engine::layout_with_font_source(nodes, &opts, drawing.as_ref());
+    if let Some(&ch) = drawing.as_ref().and_then(|drawing| drawing.missing.get()) {
+        return Err(format!(
+            "The drawing font has no outline for formula glyph `{ch}` (U+{:04X})",
+            ch as u32
+        ));
+    }
     validate_layout(&result)?;
-    Ok(to_display_list(&result))
+    Ok(to_display::display_with_faces(
+        &result,
+        drawing.as_ref().map(|d| &d.faces),
+    ))
 }
 
 /// Measures a formula and cuts it into drawable pieces.

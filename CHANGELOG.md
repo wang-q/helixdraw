@@ -2,6 +2,9 @@
 
 ## Unreleased - ReleaseDate
 
+- Measure wide formula glyphs with the drawing's regular text font, use
+  their ink in drawing bounds and SVG, PDF and PNG, and report missing
+  outlines during fragment layout. PDF shares the text font subset.
 - Keep the italic correction on side subscripts when a display integral
   is centered on the math axis, including multiple contour integrals.
 - Update `helixdraw-render` to `pdf-writer` 0.16.

@@ -11,10 +11,14 @@ use super::*;
 /// so neighbors overlap and the row looks "too large" / clipped.
 fn missing_glyph_width_em(ch: char) -> f64 {
     match ch as u32 {
-        // Hiragana / Katakana
-        0x3040..=0x30FF | 0x31F0..=0x31FF => 1.0,
+        // CJK punctuation, Hiragana and Katakana
+        0x3001..=0x30FF | 0x31F0..=0x31FF => 1.0,
         // CJK Unified + extension / compatibility ideographs
-        0x3400..=0x4DBF | 0x4E00..=0x9FFF | 0xF900..=0xFAFF => 1.0,
+        0x3400..=0x4DBF
+        | 0x4E00..=0x9FFF
+        | 0xF900..=0xFAFF
+        | 0x20000..=0x2FA1F
+        | 0x30000..=0x323AF => 1.0,
         // Hangul syllables
         0xAC00..=0xD7AF => 1.0,
         // Fullwidth ASCII, punctuation, currency
@@ -132,6 +136,17 @@ pub(super) fn layout_symbol(
         } else {
             (math_glyph_advance_em(&m, mode), m.height, m.depth)
         }
+    } else if missing_glyph_width_em(ch) >= 0.99 {
+        font_id = FontId::CjkRegular;
+        if let Some(drawing) = options.drawing {
+            drawing.measure(ch).unwrap_or_else(|| {
+                // A speculative layout can visit the same node more than once.
+                drawing.missing.get_or_init(|| ch);
+                (0., 0., 0.)
+            })
+        } else {
+            missing_glyph_metrics_fallback(ch, options)
+        }
     } else if mode == Mode::Math {
         let size_font = if options.style.is_display() {
             FontId::Size2Regular
@@ -147,12 +162,6 @@ pub(super) fn layout_symbol(
     } else {
         missing_glyph_metrics_fallback(ch, options)
     };
-
-    // If the glyph has no KaTeX metrics and is a wide fallback character (CJK, emoji, etc.),
-    // switch font_id to CjkRegular so renderers can load it from a system Unicode font.
-    if metrics.is_none() && missing_glyph_width_em(ch) >= 0.99 {
-        font_id = FontId::CjkRegular;
-    }
 
     LayoutBox {
         width,

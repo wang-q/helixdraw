@@ -214,8 +214,9 @@ impl Canvas<'_> {
                     let turn = t
                         .pre_rotate_at(*rotate, placed.center.x, placed.center.y)
                         .pre_translate(placed.origin.x, placed.origin.y);
+                    let faces = fonts::math::Faces::new(font);
                     for part in parts.projected(*size) {
-                        self.math_part(&part, turn)?
+                        self.math_part(&part, turn, &faces)?
                     }
                 }
                 _ => {
@@ -369,6 +370,7 @@ impl Canvas<'_> {
         &mut self,
         part: &ProjectedMathPart<'_>,
         t: Transform,
+        faces: &fonts::math::Faces<'_>,
     ) -> Result<(), String> {
         match part {
             ProjectedMathPart::Glyph {
@@ -382,8 +384,8 @@ impl Canvas<'_> {
                 if *size <= 0. {
                     return Ok(());
                 }
-                let face = font
-                    .face()
+                let face = faces
+                    .face(*font, *slot)
                     .ok_or_else(|| format!("PNG writer: missing math font {font}"))?;
                 self.glyph(face, *slot, *size, *color, t.pre_translate(at.x, at.y))?;
             }

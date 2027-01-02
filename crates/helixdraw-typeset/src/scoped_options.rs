@@ -1,6 +1,13 @@
 //! Per-call layout state. Kept separate from the public options so callers do
 //! not retain caches or have to initialize implementation-specific fields.
-use std::{cell::RefCell, collections::HashMap, ops::Deref, rc::Rc};
+use std::{
+    cell::{OnceCell, RefCell},
+    collections::HashMap,
+    ops::Deref,
+    rc::Rc,
+};
+
+use helixdraw_ir::font::math::{Faces, FontId};
 
 use crate::node::Node;
 use crate::types::math_style::MathStyle;
@@ -16,23 +23,48 @@ pub(crate) struct DelimiterKey {
     inter_glyph_kern_em: u64,
 }
 
+/// One font lookup cache and one diagnostic for all styles in a formula.
+pub(crate) struct DrawingGlyphs<'a> {
+    pub(crate) faces: Faces<'a>,
+    pub(crate) missing: OnceCell<char>,
+}
+
+impl DrawingGlyphs<'_> {
+    pub(crate) fn measure(&self, ch: char) -> Option<(f64, f64, f64)> {
+        let font = FontId::CjkRegular;
+        let face = self.faces.face(font, ch)?;
+        let advance = face.glyph_hor_advance(face.glyph_index(ch)?)?;
+        let [_, bottom, _, top] = self.faces.glyph_bounds(font, ch as u32)?;
+        Some((
+            f64::from(advance) / f64::from(face.units_per_em()),
+            top.max(0.),
+            (-bottom).max(0.),
+        ))
+    }
+}
+
 #[derive(Clone, Default)]
-pub(crate) struct ScopedOptions {
+pub(crate) struct ScopedOptions<'a> {
     options: LayoutOptions,
+    pub(crate) drawing: Option<&'a DrawingGlyphs<'a>>,
     delimiters: Rc<RefCell<HashMap<DelimiterKey, f64>>>,
 }
 
-impl Deref for ScopedOptions {
+impl Deref for ScopedOptions<'_> {
     type Target = LayoutOptions;
     fn deref(&self) -> &Self::Target {
         &self.options
     }
 }
 
-impl ScopedOptions {
-    pub(crate) fn new(options: LayoutOptions) -> Self {
+impl<'a> ScopedOptions<'a> {
+    pub(crate) fn new(
+        options: LayoutOptions,
+        drawing: Option<&'a DrawingGlyphs<'a>>,
+    ) -> Self {
         Self {
             options,
+            drawing,
             ..Self::default()
         }
     }

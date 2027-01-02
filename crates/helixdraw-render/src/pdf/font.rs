@@ -221,6 +221,18 @@ impl<'a> Fonts<'a> {
         ch: char,
         slot: char,
     ) -> Result<(), String> {
+        // Share the font subset and Unicode map with ordinary text.
+        if id == math::FontId::CjkRegular {
+            return self
+                .use_text(Face::Ui, Cut::Plain, ch.encode_utf8(&mut [0; 4]))
+                .map_err(|error| {
+                    if fonts::is_builtin(self.figure_font) {
+                        format!("PDF writer: math font `{id}` not found")
+                    } else {
+                        error
+                    }
+                });
+        }
         let index = if let Some(index) = self.math_index(id) {
             index
         } else {
@@ -241,6 +253,9 @@ impl<'a> Fonts<'a> {
     }
 
     pub(super) fn math_index(&self, id: math::FontId) -> Option<usize> {
+        if id == math::FontId::CjkRegular {
+            return self.index_of(Face::Ui, Cut::Plain);
+        }
         self.math.get(&id).copied()
     }
 

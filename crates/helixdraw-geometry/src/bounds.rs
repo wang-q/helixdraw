@@ -395,7 +395,8 @@ pub fn geometry_bounds(item: &Item, font: &Font) -> Option<Bounds> {
             ..
         } => {
             let placed = metrics.place(*pos, *anchor);
-            let (left, right) = parts.horizontal_overhang();
+            let (left, right) =
+                parts.horizontal_overhang_with(&font::math::Faces::new(font));
             let mut ink = placed.bounds;
             ink.min.x -= left as f32 * size;
             ink.max.x += right as f32 * size;
@@ -486,6 +487,50 @@ mod tests {
         assert!((b.min.y - center.y - (ink.min.x - center.x)).abs() < 1e-4);
         assert!((b.max.y - center.y - (ink.max.x - center.x)).abs() < 1e-4);
         assert_eq!(item_bounds(&label(0., 90.), font), None);
+    }
+
+    #[test]
+    fn the_drawing_font_contributes_formula_ink_beyond_the_advance() {
+        use crate::ir::{
+            Anchor, MathDraw, MathLayout, MathStyle,
+            font::math::{FontId, font_data},
+        };
+        let font = Font::from_bytes(font_data("Math-Italic").unwrap()).unwrap();
+        let color = crate::palette::text();
+        let item = |font_id| {
+            let parts = MathLayout {
+                baseline: 0.75,
+                axis: 0.25,
+                width: 1.,
+                height: 0.75,
+                depth: 0.25,
+                items: vec![MathDraw::Glyph {
+                    x: 0.85,
+                    y: 0.75,
+                    scale: 0.5,
+                    color,
+                    font: font_id,
+                    char_code: 'f' as u32,
+                }],
+            };
+            Item::Math {
+                pos: P::new(0., 0.),
+                anchor: Anchor::West,
+                rotate: 0.,
+                latex: String::new(),
+                size: 10.,
+                color,
+                style: MathStyle::Inline,
+                metrics: parts.metrics(10.),
+                parts,
+            }
+        };
+        let expected = item_bounds(&item(FontId::MathItalic), &font).unwrap();
+        assert!(expected.max.x > 10.);
+        assert_eq!(
+            item_bounds(&item(FontId::CjkRegular), &font),
+            Some(expected)
+        );
     }
 
     #[test]

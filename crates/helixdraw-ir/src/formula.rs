@@ -1,6 +1,6 @@
 //! Local formula geometry in em, measured right and down from the top left.
 use super::{Cap, Join, MathBox, MathPart, P, PathCmd, Rgba, Stroke};
-use crate::font::math::{FontId, glyph_slot};
+use crate::font::math::{Faces, FontId, glyph_slot};
 
 /// The final output of the layout engine: a flat list of drawing commands
 /// with absolute coordinates, ready for platform renderers.
@@ -365,6 +365,11 @@ impl MathLayout {
     /// Extra space on the left and right, in em, for embedded glyphs and rectangles
     /// extending beyond the advance. These margins do not move anchors.
     pub fn horizontal_overhang(&self) -> (f64, f64) {
+        self.horizontal_overhang_with(&Faces::default())
+    }
+
+    /// Horizontal ink margins in em, including glyphs from the drawing font.
+    pub fn horizontal_overhang_with(&self, faces: &Faces<'_>) -> (f64, f64) {
         let (mut left, mut right) = (0_f64, self.width);
         for item in &self.items {
             let (start, end) = match item {
@@ -376,7 +381,8 @@ impl MathLayout {
                     char_code,
                     ..
                 } => {
-                    let Some([min, _, max, _]) = font.glyph_bounds(*char_code) else {
+                    let Some([min, _, max, _]) = faces.glyph_bounds(*font, *char_code)
+                    else {
                         continue;
                     };
                     (x + min * scale, x + max * scale)
