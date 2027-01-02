@@ -2,6 +2,8 @@
 
 ## Unreleased - ReleaseDate
 
+- Keep the italic correction on side subscripts when a display integral
+  is centered on the math axis, including multiple contour integrals.
 - Update `helixdraw-render` to `pdf-writer` 0.16.
 - Update the workspace lockfile to `flate2` 1.2.0 for PDF image compression
   and `unicode-width` 0.2.3 for terminal text layout.

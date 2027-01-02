@@ -528,6 +528,24 @@ fn continued_fractions_only_drop_the_trailing_null_fence() {
 }
 
 #[test]
+fn side_scripts_on_a_display_integral_start_at_distinct_horizontal_positions() {
+    let mut base = operator("∫");
+    if let Node::Op { limits, .. } = &mut base {
+        *limits = false;
+    }
+    let formula = scripts(base, Some(ord('1')), Some(ord('0')));
+    for (style, sup, sub) in [
+        (MathStyle::Display, 20.0002, 11.1112),
+        (MathStyle::Inline, 13.3334, 9.4444),
+    ] {
+        let layout = prepare(std::slice::from_ref(&formula), BLACK, style).unwrap();
+        let x = |digit| glyph(&layout, digit).0 * 20.;
+        assert!((x('1') - sup).abs() < 1e-5, "{style:?} {}", x('1'));
+        assert!((x('0') - sub).abs() < 1e-5, "{style:?} {}", x('0'));
+    }
+}
+
+#[test]
 fn integral_limits_follow_the_slant_in_display_and_move_to_the_side_inline() {
     use helixdraw_ir::MathPart;
     use helixdraw_typeset::typeset;

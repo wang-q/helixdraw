@@ -236,11 +236,15 @@ pub(super) fn layout_supsub(
     // (KaTeX `margin-right: italic`), so we must not add `glyph_italic` again here.
     let italic_correction = 0.0;
 
-    // KaTeX `supsub.js`: only a direct `SymbolNode` base (plus the synthetic `\oiint` /
-    // `\oiiint` operators) gets `margin-left: -base.italic`.  In particular, spans such as
-    // Groups such as `{x}` must not inherit the italic correction of their last glyph.
+    // Centering an operator on the math axis changes only its vertical position.
+    // Keep groups such as `{x}` opaque to the direct-glyph check.
     let sub_h_kern = if sub_box.is_some() && !center_scripts {
-        let direct_italic = direct_glyph_italic(&base_box);
+        let symbol = match (base, &base_box.content) {
+            (Some(Node::Op { symbol: true, .. }), BoxContent::RaiseBox { body, .. }) => {
+                body.as_ref()
+            }
+            _ => &base_box,
+        };
         let is_oiint = matches!(
             base,
             Some(Node::Op {
@@ -248,8 +252,8 @@ pub(super) fn layout_supsub(
                 ..
             }) if name == "\\oiint" || name == "\\oiiint"
         );
-        let base_italic = direct_italic
-            .or_else(|| is_oiint.then(|| first_glyph_italic(&base_box)).flatten())
+        let base_italic = direct_glyph_italic(symbol)
+            .or_else(|| is_oiint.then(|| first_glyph_italic(symbol)).flatten())
             .unwrap_or(0.0);
         -base_italic
     } else {
@@ -489,6 +493,31 @@ mod tests {
         assert!(italic > 0.);
         assert_eq!(kern(ord('f')), -italic);
         assert_eq!(kern(group("f")), 0.);
+    }
+
+    #[test]
+    fn centering_an_operator_does_not_change_its_subscript_kern() {
+        let opts = LayoutOptions::default();
+        for name in ["∫", "∮", "∬", "∭", r"\oiint", r"\oiiint"] {
+            for suppress in [false, true] {
+                let base = Node::Op {
+                    name: Some(name.into()),
+                    body: None,
+                    symbol: true,
+                    limits: false,
+                    always_handle_sup_sub: None,
+                    suppress_base_shift: Some(suppress),
+                };
+                let b = layout_supsub(Some(&base), None, Some(&ord('0')), &opts, None);
+                let BoxContent::SupSub { sub_h_kern, .. } = b.content else {
+                    panic!()
+                };
+                let italic = get_char_metrics(FontId::Size2Regular, '∫' as u32)
+                    .unwrap()
+                    .italic;
+                assert_eq!(sub_h_kern, -italic, "{name}, suppress={suppress}");
+            }
+        }
     }
 
     #[test]
